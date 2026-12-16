@@ -69,6 +69,42 @@ export const SCENES = [
   { id: 'estate-lake', house: 'estate', label: 'Lake', baseFile: '4.0 Estate/6 Lake.png' },
 ]
 
+// The size of every scene picture, in "scene pixels". Placements (shared/placements.json),
+// crops and hotspots are all in these units. `mediumW` is the width of the smaller "1024"
+// files: the same picture scaled down (scripts/prepare-assets.mjs makes both).
+export const SCENE_CANVAS = { w: 1536, h: 1024, mediumW: 1024 }
+
+// A swap spot (Estate Court) has no small picture to click, so its hotspot is a box in the
+// middle of the scene: this fraction of the canvas width and height.
+export const SWAP_HOTSPOT = 0.5
+
+// Ambient loops: slow CSS motion that makes the scene feel alive (transform and opacity only).
+// `maxLoops` is the most that may run in one scene; the renderer drops any extras.
+// `pauseBelowVisible`: pause everything when less of the game than this is on screen.
+// `clouds`: scenes with open sky, and how many clouds drift across (1 or 2).
+// `swaySpots`: spots whose design layer sways gently.
+// `shimmer`: water that glints, as a box in scene pixels.
+// The manors have no sky (their picture is letterboxed), so they get no clouds.
+export const AMBIENT = {
+  maxLoops: 5,
+  pauseBelowVisible: 0.1,
+  clouds: {
+    cottage: 2,
+    farmhouse: 2,
+    'estate-entrance': 1,
+    'estate-lawn': 2,
+    'estate-court': 2,
+    'estate-dining': 2,
+    'estate-pool': 1,
+    'estate-lake': 2,
+  },
+  swaySpots: ['cottage-flowers', 'farmhouse-beds', 'manor-garden'],
+  shimmer: {
+    'estate-pool': { x: 215, y: 700, w: 1130, h: 185 },
+    'estate-lake': { x: 140, y: 830, w: 1260, h: 180 },
+  },
+}
+
 // Spots: the 12 places you can decorate, in unlock order. Each has 3 design
 // options (`n` is 1..3). `cost` is the bloom cost to unlock the spot.
 // `sourceDir` and each option's `file` locate the art, relative to the design

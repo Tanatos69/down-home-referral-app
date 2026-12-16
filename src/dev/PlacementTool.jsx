@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './PlacementTool.css'
 import manifest from '../../shared/exterior.manifest.json'
-import { SCENES, SPOTS } from '../../shared/game.config.js'
+import { SCENES, SCENE_CANVAS as CANVAS, SPOTS } from '../../shared/game.config.js'
 import { api } from '../api'
 import { HOME, href } from '../route'
 
@@ -10,7 +10,6 @@ import { HOME, href } from '../route'
 // Every coordinate is in scene pixels: the 1536x1024 picture. An option is drawn
 // at {x, y, w}; its height is w * crop.h / crop.w (see scripts/compose-placements.mjs).
 
-const CANVAS = { w: 1536, h: 1024 }
 // Only these scenes have chores, visitors, ornaments and a feeder.
 const ANCHOR_SCENES = new Set(['cottage', 'farmhouse'])
 // Provisional anchor ids (ruling R15); Tasks 5.2 and 5.3 own the real lists.

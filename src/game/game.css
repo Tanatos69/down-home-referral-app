@@ -1,0 +1,312 @@
+/* The exterior yard game. Class names start with `yard-`. Only transform and opacity ever
+   animate. Colors come from the app's variables in index.css. */
+
+.exterior-game {
+  --hit-min: 24px; /* smallest hotspot: 24 px on desktop, 44 px on phones (see the media query) */
+  margin-top: 24px;
+}
+
+.exterior-game h2 {
+  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.yard-note {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  min-height: 240px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--navy);
+  text-align: center;
+}
+
+.yard-note p {
+  margin: 0;
+}
+
+.yard-note button {
+  padding: 8px 18px;
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+/* Status messages (design equipped, spot selected...) are read out through this region. */
+.yard-live {
+  min-height: 1.5em;
+  margin: 10px 0 0;
+  color: var(--slate);
+  font-size: 14px;
+}
+
+/* ---- The scene ---- */
+
+/* The viewport is the window onto the stage. On a desktop the stage fits it; on a phone the
+   stage is taller than wide and the viewport pans sideways (media query below). */
+.yard-viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.yard-stage {
+  position: relative;
+  width: 100%;
+  isolation: isolate; /* the grain blends with the scene only */
+  /* The pictures have see-through skies, and the manor ones have see-through bars at the
+     top and bottom: this is what shows behind them. */
+  background: linear-gradient(180deg, #cfe2ec 0%, #e6eee9 42%, var(--cream-deep) 100%);
+}
+
+.yard-base,
+.yard-base img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.yard-layer {
+  position: absolute;
+  display: block;
+}
+
+.yard-layer img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.yard-base img,
+.yard-layer img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Paper grain: one small noise tile (SVG feTurbulence, no image file), multiplied over the scene. */
+.yard-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.15;
+  background-size: 200px 200px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---- Ambient loops (at most 5 at a time; the renderer enforces it) ---- */
+
+.yard-loop {
+  animation-iteration-count: infinite;
+}
+
+/* Paused: the tab is hidden, the window has no focus, or the game is off screen. */
+.yard-stage--still .yard-loop {
+  animation-play-state: paused;
+}
+
+/* Clouds drift behind the picture, in its see-through sky. The sky box clips them, so a
+   cloud sliding past the edge never makes a phone's scroll area wider. Each cloud is a strip
+   as wide as the stage that slides across, with the puffs drawn on its ::before at --cx. So
+   the picture at rest (reduced motion) has the cloud at --cx. */
+.yard-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.yard-cloud {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  animation-name: yard-cloud-drift;
+  animation-timing-function: linear;
+}
+
+.yard-cloud::before {
+  content: '';
+  position: absolute;
+  left: var(--cx);
+  top: 0;
+  width: 26%;
+  height: 100%;
+  opacity: 0.8;
+  background:
+    radial-gradient(ellipse 34% 58% at 26% 64%, #fff 0 55%, transparent 100%),
+    radial-gradient(ellipse 38% 74% at 50% 44%, #fff 0 55%, transparent 100%),
+    radial-gradient(ellipse 32% 56% at 76% 66%, #fff 0 55%, transparent 100%);
+}
+
+.yard-cloud--1 {
+  --cx: 14%;
+  top: 4%;
+  height: 14%;
+  animation-duration: 190s;
+  animation-delay: -60s;
+}
+
+.yard-cloud--2 {
+  --cx: 58%;
+  top: 17%;
+  height: 11%;
+  animation-duration: 260s;
+  animation-delay: -170s;
+}
+
+@keyframes yard-cloud-drift {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Water shimmer: a soft band of light sliding across a box over the water. The box is
+   clipped and static; only the band inside it moves. */
+.yard-shimmer {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 10px;
+}
+
+.yard-shimmer-band {
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.34) 50%, transparent 100%);
+  animation-name: yard-shimmer-sweep;
+  animation-duration: 9s;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes yard-shimmer-sweep {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+/* Plants sway: a tiny rotation about the bottom middle of the layer. */
+.yard-layer--sway {
+  transform-origin: 50% 100%;
+  animation-name: yard-sway;
+  animation-duration: 6s;
+  animation-timing-function: ease-in-out;
+  animation-direction: alternate;
+}
+
+@keyframes yard-sway {
+  from {
+    transform: rotate(-0.7deg);
+  }
+  to {
+    transform: rotate(0.7deg);
+  }
+}
+
+/* ---- Hotspots ---- */
+
+/* Every spot is a real button over the picture, centred on the design it shows (or would show). */
+.yard-hotspot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  transform: translate(-50%, -50%);
+}
+
+.yard-hotspot:hover {
+  border-color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* A navy ring inside a white one reads on any picture. */
+.yard-hotspot:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px #fff;
+}
+
+.yard-hotspot[data-state='empty'] {
+  border: 2px dashed rgba(255, 255, 255, 0.9);
+  background: rgba(36, 60, 98, 0.1);
+}
+
+.yard-hotspot[data-state='locked'] {
+  border: 2px dashed rgba(255, 255, 255, 0.7);
+  background: rgba(36, 60, 98, 0.3);
+}
+
+/* The small label on an empty or locked spot: light text on a dark pill. */
+.yard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(36, 60, 98, 0.92);
+  color: #fff;
+  font: 700 13px/1 var(--sans);
+}
+
+/* ---- Phones: the 3:2 scene is shown at full height and pans sideways ---- */
+
+@media (max-width: 699px) {
+  .exterior-game {
+    --hit-min: 44px;
+    --yard-h: min(72vh, 600px);
+  }
+
+  @supports (height: 1svh) {
+    .exterior-game {
+      --yard-h: min(72svh, 600px);
+    }
+  }
+
+  .yard-viewport {
+    height: var(--yard-h);
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .yard-stage {
+    flex: none;
+    width: calc(var(--yard-h) * var(--scene-ratio));
+    height: var(--yard-h);
+  }
+}
+
+/* Reduced motion: no loops at all. The pictures stay as they are at rest. */
+@media (prefers-reduced-motion: reduce) {
+  .yard-loop {
+    animation: none;
+  }
+
+  .yard-shimmer {
+    display: none;
+  }
+}
