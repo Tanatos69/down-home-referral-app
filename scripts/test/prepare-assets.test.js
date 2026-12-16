@@ -98,10 +98,15 @@ before(async () => {
   await writePng(path.join(src, 'Beta/Garden/Example.png'), 100, 100, solid(100, 100, BLUE))
   await writePng(path.join(src, 'Beta/Garden/V1.png'), 1672, 941, solid(1672, 941, RED))
   await writePng(path.join(src, 'Beta/Garden/V2.png'), 768, 512, [{ x: 50, y: 60, w: 100, h: 80, rgba: RED }])
-  // Court: whole-scene swaps.
+  // Court: whole-scene swaps. The options have transparent margins, like the real
+  // court art (about 19 px bands top and bottom), so an alpha crop would shrink them.
   await writePng(path.join(src, 'Gamma/Court.png'), 1536, 1024, solid(1536, 1024, GREEN))
-  await writePng(path.join(src, 'Gamma/Court Options/V1.png'), 1536, 1024, solid(1536, 1024, GREEN))
-  await writePng(path.join(src, 'Gamma/Court Options/V2.png'), 1536, 1024, solid(1536, 1024, BLUE))
+  await writePng(path.join(src, 'Gamma/Court Options/V1.png'), 1536, 1024, [
+    { x: 0, y: 20, w: 1536, h: 984, rgba: GREEN }, // transparent bands top and bottom
+  ])
+  await writePng(path.join(src, 'Gamma/Court Options/V2.png'), 1536, 1024, [
+    { x: 100, y: 60, w: 1300, h: 900, rgba: BLUE }, // transparent border on all four sides
+  ])
 
   outA = path.join(tmp, 'outA')
   result = await prepareAssets({ src, outDir: outA, manifestPath: path.join(tmp, 'a.json'), config })
@@ -254,15 +259,28 @@ describe('layer options', () => {
 })
 
 describe('swap options (Estate Court)', () => {
-  it('are not cropped and keep the whole canvas', async () => {
+  it('are not cropped and keep the whole canvas, even with transparent margins', async () => {
     for (const id of ['estate-court-1', 'estate-court-2']) {
       const o = option(id)
       assert.equal(o.mode, 'swap')
       assert.deepEqual(o.crop, { x: 0, y: 0, w: 1536, h: 1024 })
       assert.deepEqual(await size(webPathToFile(outA, o.files.webp1536)), { w: 1536, h: 1024 })
+      assert.deepEqual(await size(webPathToFile(outA, o.files.avif1536)), { w: 1536, h: 1024 })
       assert.deepEqual(await size(webPathToFile(outA, o.files.webp1024)), { w: 1024, h: 683 })
       assert.deepEqual(await size(webPathToFile(outA, o.files.thumb)), { w: 256, h: 171 })
     }
+  })
+
+  it('keep the transparent margins in place in the 1536 file', async () => {
+    const v1 = await rawPixels(webPathToFile(outA, option('estate-court-1').files.webp1536))
+    assert.equal(alphaAt(v1, 768, 5), 0) // top band
+    assert.equal(alphaAt(v1, 768, 1018), 0) // bottom band
+    assert.equal(alphaAt(v1, 768, 512), 255)
+    const v2 = await rawPixels(webPathToFile(outA, option('estate-court-2').files.webp1536))
+    assert.equal(alphaAt(v2, 20, 512), 0) // left border
+    assert.equal(alphaAt(v2, 1520, 512), 0) // right border
+    assert.equal(alphaAt(v2, 768, 20), 0) // top border
+    assert.equal(alphaAt(v2, 768, 512), 255)
   })
 })
 
