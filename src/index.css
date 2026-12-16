@@ -1,0 +1,45 @@
+/* Fonts: Libre Caslon Text is the serif in the rewards rules document and matches the template's headings;
+   Red Hat Display matches the template's body text. */
+@import url('https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Red+Hat+Display:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Colors taken from the Figma template */
+  --navy: #243c62;
+  --slate: #7b8598;
+  --cream: #f8f4ea;
+  --cream-deep: #f5ecdf;
+  --card: #fffdf8;
+  --tan: #d3b196;
+  --terracotta: #d6ab88;
+  --green: #2e9b45;
+  --alert: #b74406;
+  --page: #f7f8f8;
+  --hairline: #ebebeb;
+
+  --serif: 'Libre Caslon Text', Georgia, serif;
+  --sans: 'Red Hat Display', system-ui, sans-serif;
+
+  font-family: var(--sans);
+  color: var(--navy);
+  background: var(--page);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

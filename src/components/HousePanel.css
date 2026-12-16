@@ -1,0 +1,498 @@
+/* Positions and sizes are in the template's own pixels (panel = 1092 x 743).
+   The whole panel is scaled to fit by HousePanel.jsx. */
+
+.hp-frame {
+  position: relative;
+  width: 100%;
+}
+
+.hp {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1092px;
+  height: 743px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cream);
+}
+
+.hp-hills {
+  position: absolute;
+  top: 43px;
+  left: 0;
+  width: 1092px;
+  height: 585px;
+  object-fit: cover;
+  opacity: 0.5;
+}
+
+/* ---- current tier flag ---- */
+.hp-flag .flag {
+  position: absolute;
+  left: 29px;
+  top: 34px;
+  width: 239px;
+  height: 149px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.hp-flag .hat {
+  position: absolute;
+  left: 20px;
+  top: 44px;
+  width: 71px;
+}
+
+.flag-text {
+  position: absolute;
+  left: 92px;
+  top: 72px;
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flag-text span {
+  font: 700 13px/16px var(--serif);
+  color: #ead9b8;
+}
+
+.flag-text strong {
+  font: 500 16px/21px var(--sans);
+  color: #fff;
+}
+
+/* ---- title ---- */
+.hp-title {
+  position: absolute;
+  left: 345px;
+  top: 36px;
+  width: 402px;
+  text-align: center;
+}
+
+.hp-title h1 {
+  margin: 0;
+  font: 700 44px/57px var(--serif);
+  color: var(--navy);
+}
+
+.hp-title p {
+  margin: 0;
+  font: 400 16px/21px var(--sans);
+  color: var(--slate);
+}
+
+/* ---- bonus badges ---- */
+.bonus {
+  position: absolute;
+  top: 36px;
+  z-index: 2;
+  width: 119px;
+  height: 94px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid var(--tan);
+  border-radius: 8px;
+  background: var(--card);
+  outline: none;
+  transition:
+    width 0.2s,
+    height 0.2s;
+}
+
+.bonus.b1 {
+  right: 143px;
+}
+
+.bonus.b2 {
+  right: 16px;
+}
+
+.bonus:hover,
+.bonus:focus-visible {
+  z-index: 3;
+  width: 190px;
+  height: 130px;
+  box-shadow: 0 6px 18px rgba(36, 60, 98, 0.12);
+}
+
+.bonus-art {
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--cream-deep);
+}
+
+.bonus-art img {
+  width: 67px;
+}
+
+.bonus-label {
+  margin-top: 4px;
+  text-align: center;
+  font: italic 400 13px/16px var(--serif);
+  color: var(--navy);
+}
+
+.bonus-detail {
+  margin: 4px 2px 0;
+  text-align: center;
+  font: 400 12px/15px var(--sans);
+  color: var(--slate);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.bonus:hover .bonus-detail,
+.bonus:focus-visible .bonus-detail {
+  opacity: 1;
+}
+
+/* ---- house art ---- */
+.hp-art {
+  position: absolute;
+  left: 251px;
+  top: 126px;
+  width: 590px;
+  height: 450px;
+}
+
+.hp-art > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hp-art.cover > img {
+  object-fit: cover;
+}
+
+.silhouette {
+  width: 100%;
+  height: 100%;
+  fill: #c3ccd8;
+  opacity: 0.75;
+}
+
+.mystery {
+  position: absolute;
+  inset: 70px 0 0;
+  display: grid;
+  place-items: center;
+  font: 700 260px/1 var(--serif);
+  color: #fff;
+}
+
+.no-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 140px;
+  text-align: center;
+  font: 500 16px/1.3 var(--sans);
+  color: var(--navy);
+  opacity: 0.7;
+}
+
+/* Floating hint over the next room to unlock (template note: "float up and down"). */
+.next-room {
+  position: absolute;
+  top: 197px;
+  transform: translateX(-50%);
+  animation: bob 2.4s ease-in-out infinite;
+}
+
+.bubble {
+  position: relative;
+  min-width: 150px;
+  padding: 12px 18px;
+  border: 1px solid var(--tan);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 6px 16px rgba(36, 60, 98, 0.15);
+  text-align: center;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid var(--tan);
+  border-bottom: 1px solid var(--tan);
+  background: var(--card);
+}
+
+.bubble strong {
+  display: block;
+  font: 600 16px/19px var(--sans);
+  color: var(--navy);
+}
+
+.bubble span {
+  display: block;
+  margin-top: 6px;
+  font: 400 14px/19px var(--sans);
+  color: var(--slate);
+}
+
+.bubble i {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--terracotta);
+  color: #fff;
+  font: 700 16px/1 var(--sans);
+  font-style: normal;
+}
+
+@keyframes bob {
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .next-room {
+    animation: none;
+  }
+}
+
+/* ---- arrows ---- */
+.hp-arrow {
+  position: absolute;
+  top: 376px;
+  width: 70px;
+  height: 70px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.hp-arrow img {
+  display: block;
+  width: 70px;
+}
+
+.hp-arrow.next {
+  left: 992px;
+}
+
+.hp-arrow.prev {
+  left: 100px;
+}
+
+.hp-arrow.prev img {
+  transform: scaleX(-1);
+}
+
+.hp-arrow:hover img {
+  filter: drop-shadow(0 3px 6px rgba(36, 60, 98, 0.25));
+}
+
+/* ---- bottom bar ---- */
+.hp-bottom {
+  position: absolute;
+  top: 600px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.card {
+  height: 111px;
+  border: 1px solid var(--tan);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.card.status {
+  display: flex;
+  align-items: center;
+  padding: 0 25px 0 41px;
+}
+
+.your-points {
+  width: 103px;
+  display: flex;
+  flex-direction: column;
+}
+
+.your-points span {
+  font: 400 16px/21px var(--serif);
+  color: var(--navy);
+}
+
+.your-points strong {
+  font: 700 44px/57px var(--serif);
+  color: var(--navy);
+}
+
+.rule {
+  width: 1px;
+  height: 60px;
+  margin: 0 40px;
+  background: #d4c8ba;
+}
+
+.status-text h2,
+.status-text h3 {
+  margin: 0;
+  color: var(--navy);
+}
+
+.status-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.status-head h2 {
+  font: 600 20px/28px var(--sans);
+}
+
+.status-text p {
+  margin: 16px 0 0;
+  font: 400 16px/21px var(--sans);
+  color: var(--slate);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+  padding: 0 16px;
+  border-radius: 13px;
+  color: #fff;
+  font: 700 16px/21px var(--sans);
+}
+
+.tag img {
+  width: 20px;
+}
+
+.tag.done {
+  background: var(--green);
+}
+
+.tag.locked {
+  background: var(--slate);
+}
+
+.gift {
+  position: relative;
+  width: 116px;
+  height: 101px;
+  margin-left: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.gift img {
+  position: relative;
+  width: 116px;
+  height: 100px;
+  object-fit: contain;
+  transition: transform 0.2s;
+}
+
+.gift:hover img {
+  transform: translateY(-3px) rotate(-3deg);
+}
+
+.gift .shadow {
+  position: absolute;
+  left: 5px;
+  bottom: 0;
+  width: 105px;
+  height: 17px;
+  border-radius: 50%;
+  background: #f6e5d3;
+}
+
+.status-text.progress {
+  width: 652px;
+}
+
+.status-text.progress h3 {
+  font: 600 16px/21px var(--sans);
+}
+
+.track {
+  height: 24px;
+  margin-top: 6px;
+  padding: 3px;
+  border: 1px solid var(--tan);
+  border-radius: 12px;
+  background: var(--cream);
+}
+
+.track .fill {
+  height: 100%;
+  border-radius: 9px;
+  background: var(--navy);
+  transition: width 0.4s;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font: 400 16px/21px var(--sans);
+  color: var(--slate);
+}
+
+.card.rules {
+  position: relative;
+  width: 92px;
+  display: block;
+  text-decoration: none;
+  box-shadow: 3px 4px 0 rgba(201, 162, 133, 0.35);
+}
+
+.card.rules > img {
+  position: absolute;
+  left: 13px;
+  top: 11px;
+  width: 66px;
+  height: 60px;
+  object-fit: contain;
+}
+
+.card.rules span {
+  position: absolute;
+  left: 14px;
+  top: 79px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 16px/21px var(--sans);
+  color: var(--navy);
+}
+
+.card.rules span img {
+  width: 18px;
+}
+
+.card.rules:hover {
+  box-shadow: 3px 4px 0 rgba(201, 162, 133, 0.6);
+}

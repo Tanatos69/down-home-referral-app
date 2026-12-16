@@ -1,0 +1,50 @@
+/* Mock-only controls under the house panel. */
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  color: var(--slate);
+  font-size: 14px;
+}
+
+.demo-bar span {
+  margin-right: auto;
+}
+
+.demo-bar button {
+  padding: 5px 12px;
+  border: 1px dashed var(--slate);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+}
+
+/* Screens from the template that haven't been downloaded yet. */
+.placeholder {
+  padding: 40px;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.placeholder h1 {
+  margin: 0 0 8px;
+  font: 700 36px/1.2 var(--serif);
+  color: var(--navy);
+}
+
+.placeholder p {
+  margin: 0;
+  color: var(--slate);
+}
+
+.button-link {
+  display: inline-block;
+  margin-top: 20px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: var(--navy);
+  color: #fff;
+  text-decoration: none;
+}
