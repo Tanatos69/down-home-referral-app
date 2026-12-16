@@ -555,6 +555,40 @@ test('equip refuses a design that is not owned, not owned for that spot, or in a
   assert.equal(eventNames(db).includes('design_swap'), false)
 })
 
+test('pickFree on the Estate Court says the starting design is already in place', () => {
+  const db = estateUnlocked()
+  assert.throws(() => pickFree(db, 1, 'estate-court', 'estate-court-2'), (error) => {
+    assert.equal(error.status, 409)
+    assert.match(error.message, /court/i)
+    assert.match(error.message, /starting design is already in place/)
+    return true
+  })
+})
+
+// ---------- a house the member has dropped out of ----------
+
+test('a return that drops the member below a house locks its spots until the house is earned back', () => {
+  const db = openDb(':memory:')
+  const up = recordOrder(db, 1, 25) // 350 -> 400: Farmhouse
+  setBlooms(db, 1000)
+  autoUnlock(db, 1)
+  pickFree(db, 1, 'farmhouse-seating', 'farmhouse-seating-2')
+  buyDesign(db, 1, 'farmhouse-seating-1')
+  assert.equal(count(db, 'owned_designs'), 2)
+
+  returnOrder(db, 1, up.orderId) // back to 350: Cottage
+  assert.throws(() => pickFree(db, 1, 'farmhouse-beds', 'farmhouse-beds-1'), { status: 409 }) // not picked yet
+  assert.throws(() => equip(db, 1, 'farmhouse-seating', 'farmhouse-seating-1'), { status: 409 }) // owned
+  assert.equal(count(db, 'owned_designs'), 2) // nothing is deleted
+  assert.equal(db.prepare("select design_ref from equipped where spot_id = 'farmhouse-seating'").get().design_ref, 'farmhouse-seating-2')
+
+  recordOrder(db, 1, 25) // 350 -> 400 again: Farmhouse
+  equip(db, 1, 'farmhouse-seating', 'farmhouse-seating-1')
+  assert.equal(db.prepare("select design_ref from equipped where spot_id = 'farmhouse-seating'").get().design_ref, 'farmhouse-seating-1')
+  pickFree(db, 1, 'farmhouse-beds', 'farmhouse-beds-1')
+  assert.equal(count(db, 'owned_designs'), 3)
+})
+
 // ---------- markRevealed ----------
 
 test('markRevealed sets revealed once and logs design_reveal once', () => {

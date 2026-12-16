@@ -15,6 +15,8 @@ import { houseFor } from './house.js'
 import { getOption, getSpot, houseRank } from './spots.js'
 import { getUser } from './user.js'
 
+const HOUSE_MOVE_MESSAGE = 'Move into this house to change its designs'
+
 const ownedCount = (db, userId, spotId) =>
   db.prepare('select count(*) as n from owned_designs where user_id = ? and spot_id = ?').get(userId, spotId).n
 
@@ -23,6 +25,15 @@ function requireUnlocked(db, userId, spot) {
   const row = db.prepare('select revealed from unlocked_spots where user_id = ? and spot_id = ?').get(userId, spot.id)
   if (!row) throw new GameError('That spot is still locked', 409)
   return row
+}
+
+// Throws a 409 when the spot's house is above the member's. A return can drop the member
+// out of a house: its unlocks and owned designs are kept, but nothing there can change
+// until the house is earned back.
+function requireHouse(db, userId, spot, message) {
+  if (houseRank(spot.house) > houseRank(houseFor(getUser(db, userId).total_earned))) {
+    throw new GameError(message, 409)
+  }
 }
 
 // The yard of one house: its scenes and spots, the blooms meter and the spots that were
@@ -91,6 +102,8 @@ export function pickFree(db, userId, spotId, optionId) {
 
   transaction(db, () => {
     requireUnlocked(db, userId, spot)
+    requireHouse(db, userId, spot, HOUSE_MOVE_MESSAGE)
+    if (spot.mode === 'swap') throw new GameError("The Estate Court's starting design is already in place", 409)
     if (ownedCount(db, userId, spot.id) > 0) throw new GameError('You already picked a design for this spot', 409)
     ownDesign(db, userId, spot.id, id)
     equipDesign(db, userId, spot.id, id)
@@ -106,9 +119,7 @@ export function buyDesign(db, userId, optionId) {
 
   transaction(db, () => {
     requireUnlocked(db, userId, spot)
-    if (houseRank(spot.house) > houseRank(houseFor(getUser(db, userId).total_earned))) {
-      throw new GameError('Move into this house to buy designs for it', 409)
-    }
+    requireHouse(db, userId, spot, 'Move into this house to buy designs for it')
     if (ownedCount(db, userId, spot.id) === 0) throw new GameError('Pick your free design for this spot first', 409)
     if (db.prepare('select 1 from owned_designs where user_id = ? and design_ref = ?').get(userId, id)) {
       throw new GameError('You already have this design', 409)
@@ -128,6 +139,7 @@ export function equip(db, userId, spotId, designRef) {
 
   transaction(db, () => {
     requireUnlocked(db, userId, spot)
+    requireHouse(db, userId, spot, HOUSE_MOVE_MESSAGE)
     const owned = db
       .prepare('select 1 from owned_designs where user_id = ? and spot_id = ? and design_ref = ?')
       .get(userId, spot.id, designRef)

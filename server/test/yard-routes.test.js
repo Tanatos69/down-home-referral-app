@@ -131,3 +131,20 @@ test('equipping a design that is not owned answers 409', async (t) => {
   const { status } = await post(base, '/yard/equip', { spotId: 'cottage-path', designRef: 'cottage-path-3' })
   assert.equal(status, 409)
 })
+
+test('POST /api/yard/equip in a house the member has dropped out of answers 409', async (t) => {
+  const { db, base } = await start(t)
+  const up = await post(base, '/demo/order', { dollars: 25 }) // 350 -> 400: Farmhouse
+  // Blooms for the Cottage and the Farmhouse's first spots, added directly so the next
+  // order's credit runs the unlocks (a plain order only pays 2 blooms).
+  db.prepare("insert into blooms_ledger (user_id, amount, reason) values (1, 100, 'test')").run()
+  db.prepare('update users set blooms = blooms + 100 where id = 1').run()
+  const second = await post(base, '/demo/order', { dollars: 25 })
+  await post(base, '/yard/pick', { spotId: 'farmhouse-seating', optionId: 'farmhouse-seating-1' })
+  await post(base, '/demo/return', { orderId: up.body.orderId }) // 400 -> 350: Cottage
+  await post(base, '/demo/return', { orderId: second.body.orderId }) // 400 -> 350: Cottage
+
+  const { status, body } = await post(base, '/yard/equip', { spotId: 'farmhouse-seating', designRef: 'farmhouse-seating-1' })
+  assert.equal(status, 409)
+  assert.match(body.error, /move into this house/i)
+})
