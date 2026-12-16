@@ -1,22 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import './game.css'
 import manifest from '../../shared/exterior.manifest.json'
 import placements from '../../shared/placements.json'
-import { HOUSES, OTHER_DESIGN_COST, SPOTS } from '../../shared/game.config.js'
+import { HOUSES, OTHER_DESIGN_COST, SCENES, SPOTS } from '../../shared/game.config.js'
+import DemoPanel from './DemoPanel'
 import DesignPanel from './DesignPanel'
+import FogView, { FogClear } from './FogView'
+import { forgetFogCleared, hasClearedFog, markFogCleared } from './fogMemory'
+import { HouseTabs, SceneChips } from './HouseTabs'
 import Scene from './Scene'
+import TopBar from './TopBar'
 import { useReducedMotion } from './hooks/useReducedMotion'
 import { useVisibilityPause } from './hooks/useVisibilityPause'
 import { describeError, friendlyError, useApi } from './useApi'
 
 // The yard game. It loads as its own chunk (see App.jsx) when VITE_FEATURE_YARD=1.
-// So far: the first scene of the member's house, the design panel for a tapped spot (free
-// pick, buy, swap), and the reveal of a design settling in. Scene tabs, the top bar and the
-// rest come later.
+// So far: the top bar, a tab for every house (a house the member has not reached is a fog
+// view), scene chips for a house with several scenes, the scene with its hotspots, the design
+// panel for a tapped spot (free pick, buy, swap), the reveal of a design settling in, the fog
+// that lifts the first time a house's yard is seen, and the demo panel. The rest comes later.
 
 const SPOT_BY_ID = new Map(SPOTS.map((spot) => [spot.id, spot]))
 const OPTIONS_BY_ID = new Map(manifest.options.map((option) => [option.id, option]))
 const PHONE = '(max-width: 699px)'
+const houseRank = (houseId) => HOUSES.findIndex((house) => house.id === houseId)
+const houseNameOf = (houseId) => HOUSES.find((house) => house.id === houseId)?.name ?? houseId
 
 // What a design is called, for announcements: a standard design by name, else the member's own.
 function designName(spot, designRef) {
@@ -36,8 +44,26 @@ export default function ExteriorGame() {
     scrollBehavior.current = reducedMotion ? 'auto' : 'smooth'
   })
   const game = useApi()
-  const { me, yard, loading, busy, refresh } = game
+  const { me, yard, pending, loading, busy, refresh, show } = game
   const { pick, buy, equip, markRevealed } = game
+  const idPrefix = useId()
+  const panelId = `${idPrefix}-panel`
+  const tabIdOf = (houseId) => `${idPrefix}-tab-${houseId}`
+
+  // The house tab on show. It starts as the member's own house and follows them when they
+  // move house (set while rendering, the way React asks for a state that follows another).
+  const [viewHouse, setViewHouse] = useState(null)
+  const [lastHouse, setLastHouse] = useState(null)
+  // The scene chosen for each house with several scenes (the first one until chosen).
+  const [chosenScenes, setChosenScenes] = useState({})
+  // The house whose fog is lifting right now, and the last house whose fog was started (see below).
+  const [fogHouse, setFogHouse] = useState(null)
+  const [fogSeen, setFogSeen] = useState(null)
+  if (me && me.house !== lastHouse) {
+    setLastHouse(me.house)
+    setViewHouse(me.house)
+    setFogHouse(null)
+  }
 
   const [selectedSpot, setSelectedSpot] = useState(null)
   // Spots whose reveal is over but not yet saved as revealed. A spot stays in here for good if
@@ -66,17 +92,41 @@ export default function ExteriorGame() {
     : { text: '', empty: true, tone: 'info' }
 
   // Opening a panel starts with no message, so an old one is not shown as if it were new.
+  // The member is fetched again, so a balance that has changed elsewhere (a demo order, another
+  // tab) is not what a Buy button is judged by.
   const openPanel = useCallback(
     (spotId) => {
       announce('')
       setSelectedSpot(spotId)
+      refresh()
     },
-    [announce],
+    [announce, refresh],
   )
 
-  // A house can have several scenes; the tabs for them come with a later task, so the first one for now.
-  const yardScene = yard?.scenes[0]
+  // What is on show: the member's house tab, as a yard they can decorate or as fog.
+  const foggy = viewHouse !== null && me !== null && houseRank(viewHouse) > houseRank(me.house)
+  const yardShown = Boolean(yard && !foggy && yard.house === viewHouse)
+  // A house can have several scenes (chips choose between them); the first one until chosen.
+  const houseScenes = SCENES.filter((s) => s.house === viewHouse)
+  const sceneId = chosenScenes[viewHouse] ?? houseScenes[0]?.id
+  const yardScene = yardShown ? (yard.scenes.find((s) => s.sceneId === sceneId) ?? yard.scenes[0]) : null
   const scene = manifest.scenes.find((s) => s.id === yardScene?.sceneId)
+  // Houses (not the one on show) that have a spot unlocked and not yet shown: their tab says so.
+  const freshHouses = new Set()
+  if (me) {
+    for (const house of HOUSES) {
+      if (house.id !== viewHouse && houseRank(house.id) <= houseRank(me.house) && (pending[house.id]?.length ?? 0) > 0) {
+        freshHouses.add(house.id)
+      }
+    }
+  }
+  // Scenes (not the one on show) that have a spot unlocked and not yet shown.
+  const freshScenes = new Set()
+  if (yardShown) {
+    for (const s of yard.scenes) {
+      if (s !== yardScene && s.spots.some((spot) => yard.newSpots.includes(spot.spotId))) freshScenes.add(s.sceneId)
+    }
+  }
 
   // The spot whose design should settle in now: unlocked and on show, but its reveal has not
   // been marked yet. That is a spot that was just picked, or one whose reveal was cut short
@@ -141,14 +191,20 @@ export default function ExteriorGame() {
   const spotConfig = selectedSpot ? SPOT_BY_ID.get(selectedSpot) : null
   const yardSpot = yardScene?.spots.find((spot) => spot.spotId === selectedSpot)
 
-  // The three things the panel can ask for. Each says what happened through the live region.
-  const inPanel = { scope: 'panel' }
-  const inPanelError = { scope: 'panel', tone: 'error' }
+  // The three things the panel can ask for. Each says what happened through the live region:
+  // inside the panel while it is still open, else (it was closed while the request was under
+  // way) on the page's status line, so the answer is not lost.
+  const openSpot = useRef(null)
+  useEffect(() => {
+    openSpot.current = selectedSpot
+  })
+  const say = (spotId, text, tone = 'info') =>
+    announce(text, { scope: openSpot.current === spotId ? 'panel' : 'page', tone })
 
   async function pickDesign(optionId) {
     const result = await pick(spotConfig.id, optionId)
     if (result.ignored) return
-    if (!result.ok) return announce(friendlyError(result.error), inPanelError)
+    if (!result.ok) return say(spotConfig.id, friendlyError(result.error), 'error')
     // The reveal plays on the scene, which the panel was covering, so the panel closes and the
     // message moves to the status line. Both in one go: the panel never shows it.
     closePanel(spotConfig.id)
@@ -159,17 +215,97 @@ export default function ExteriorGame() {
     const result = await buy(optionId)
     if (result.ignored) return
     if (!result.ok) {
-      return announce(friendlyError(result.error, { cost: OTHER_DESIGN_COST[spotConfig.house] }), inPanelError)
+      return say(spotConfig.id, friendlyError(result.error, { cost: OTHER_DESIGN_COST[spotConfig.house] }), 'error')
     }
-    announce(`${designName(spotConfig, optionId)} is yours. Choose Use to show it`, inPanel)
+    say(spotConfig.id, `${designName(spotConfig, optionId)} is yours. Choose Use to show it`)
   }
 
   async function useDesign(designRef) {
     const result = await equip(spotConfig.id, designRef)
     if (result.ignored) return
-    if (!result.ok) return announce(friendlyError(result.error), inPanelError)
-    announce(`${designName(spotConfig, designRef)} is on show`, inPanel)
+    if (!result.ok) return say(spotConfig.id, friendlyError(result.error), 'error')
+    say(spotConfig.id, `${designName(spotConfig, designRef)} is on show`)
   }
+
+  // The first time the member sees a house's yard after moving in, the fog over it lifts. It is
+  // remembered per house in this browser (fogMemory.js), marked as soon as it starts so it is
+  // once and no more (`fogSeen` also keeps it from starting again if the browser will not save
+  // the mark). With reduced motion it is not drawn, only marked.
+  const fogDue = yardShown && !reducedMotion && !hasClearedFog(yard.house) ? yard.house : null
+  if (fogDue !== null && fogDue !== fogSeen) {
+    setFogSeen(fogDue)
+    setFogHouse(fogDue)
+  }
+  useEffect(() => {
+    if (fogHouse !== null) markFogCleared(fogHouse)
+  }, [fogHouse])
+  useEffect(() => {
+    if (yardShown && reducedMotion && !hasClearedFog(yard.house)) markFogCleared(yard.house)
+  }, [yardShown, yard, reducedMotion])
+
+  function selectHouse(houseId) {
+    setViewHouse(houseId)
+    setFogHouse(null)
+    if (houseRank(houseId) <= houseRank(me.house)) show(houseId) // a house to decorate: its yard
+  }
+
+  // After a demo action: fetch the member and the yard again and say what happened, with
+  // what the action opened up (the server does not list unlocks, so they are found by
+  // comparing the spots that wait for their first look before and after) and a house move.
+  const latest = useRef({ me: null, yard: null, pending: {} })
+  useEffect(() => {
+    latest.current = { me, yard, pending }
+  })
+
+  const afterDemo = useCallback(
+    async (summary, { reset = false } = {}) => {
+      const before = latest.current
+      const fresh = await refresh()
+      if (reset) {
+        // Forgotten only now: the member is back in the first house, and the yard that was on
+        // show (a higher house) must not see its fog come back for a moment.
+        forgetFogCleared()
+        setHandled(new Set())
+        setChosenScenes({})
+        setFogHouse(null)
+        setFogSeen(null)
+      }
+      if (!fresh) return announce(`${summary}. The screen could not be refreshed: try again.`, { tone: 'error' })
+
+      const parts = [`${summary}.`]
+      if (before.me && fresh.me.house !== before.me.house) {
+        const name = houseNameOf(fresh.me.house)
+        parts.push(
+          houseRank(fresh.me.house) > houseRank(before.me.house)
+            ? `You moved into the ${name}!`
+            : `You are back in the ${name}.`,
+        )
+      }
+      // Spots that wait for their first look now and did not before, house by house: the one
+      // on show first, then the others (their tab says "New").
+      const houses = HOUSES.filter((house) => houseRank(house.id) <= houseRank(fresh.me.house)).map((house) => house.id)
+      houses.sort((a, b) => Number(b === fresh.yard.house) - Number(a === fresh.yard.house))
+      for (const houseId of houses) {
+        const known = new Set(before.pending[houseId] ?? [])
+        const opened = (fresh.pending[houseId] ?? before.pending[houseId] ?? [])
+          .filter((spotId) => !known.has(spotId))
+          .map((id) => SPOT_BY_ID.get(id)?.label ?? id)
+        if (opened.length === 0) continue
+        const list = opened.length > 1 ? `${opened.slice(0, -1).join(', ')} and ${opened.at(-1)}` : opened[0]
+        const noun = opened.length > 1 ? 'New spots' : 'New spot'
+        if (houseId === fresh.yard.house) {
+          parts.push(`${noun} ready: ${list}. Tap ${opened.length > 1 ? 'one' : 'it'} to pick a design.`)
+        } else {
+          const name = houseNameOf(houseId)
+          parts.push(`${noun} ready in the ${name}: ${list}. Open the ${name} tab to pick a design.`)
+        }
+      }
+      announce(parts.join(' '))
+    },
+    [announce, refresh],
+  )
+
+  const houseName = viewHouse ? houseNameOf(viewHouse) : null
 
   let body
   if (loading) {
@@ -178,13 +314,27 @@ export default function ExteriorGame() {
         <p>Loading your yard...</p>
       </div>
     )
-  } else if (!yard) {
+  } else if (!yard || !me) {
     body = (
       <div className="yard-note" role="status">
         <p>We could not load your yard. {describeError(game.error)}</p>
         <button type="button" onClick={() => refresh()}>
           Try again
         </button>
+      </div>
+    )
+  } else if (foggy) {
+    body = <FogView house={viewHouse} me={me} />
+  } else if (!yardShown) {
+    // Another house's yard was asked for and has not arrived (or could not).
+    body = (
+      <div className="yard-note" role="status">
+        <p>{game.error ? `We could not load that yard. ${describeError(game.error)}` : 'Loading the yard...'}</p>
+        {game.error && (
+          <button type="button" onClick={() => show(viewHouse)}>
+            Try again
+          </button>
+        )}
       </div>
     )
   } else if (scene) {
@@ -209,15 +359,40 @@ export default function ExteriorGame() {
     )
   }
 
-  const houseName = yard ? HOUSES.find((h) => h.id === yard.house)?.name : null
   const panelOpen = Boolean(spotConfig && yardSpot && me)
+  const ready = Boolean(me && yard && viewHouse)
 
   return (
     <section className="exterior-game" aria-label="Yard" ref={rootRef} data-sheet={panelOpen ? 'open' : undefined}>
       {/* The page behind an open panel is inert: no taps, no Tab, hidden from screen readers. */}
       <div inert={panelOpen}>
         <h2>{houseName ? `${houseName} yard` : 'Your yard'}</h2>
-        <div ref={sceneRef}>{body}</div>
+        {ready && <TopBar me={me} yard={yard} />}
+        {ready && (
+          <HouseTabs
+            tabIdOf={tabIdOf}
+            panelId={panelId}
+            selected={viewHouse}
+            myHouse={me.house}
+            fresh={freshHouses}
+            onSelect={selectHouse}
+          />
+        )}
+        <div id={panelId} {...(ready && { role: 'tabpanel', 'aria-labelledby': tabIdOf(viewHouse) })}>
+          {yardShown && houseScenes.length > 1 && (
+            <SceneChips
+              houseName={houseName}
+              scenes={houseScenes}
+              activeId={yardScene?.sceneId}
+              fresh={freshScenes}
+              onSelect={(id) => setChosenScenes((previous) => ({ ...previous, [viewHouse]: id }))}
+            />
+          )}
+          <div className="yard-frame" ref={sceneRef}>
+            {body}
+            {yardShown && fogHouse === viewHouse && <FogClear paused={paused} onDone={() => setFogHouse(null)} />}
+          </div>
+        </div>
       </div>
 
       {panelOpen && (
@@ -238,9 +413,11 @@ export default function ExteriorGame() {
 
       {/* The polite live region for the page. While a panel is open its messages are shown and
           spoken inside the dialog instead (see DesignPanel), so each message has one voice. */}
-      <p className="yard-live" aria-live="polite">
+      <p className="yard-live" aria-live="polite" data-tone={announcement.scope === 'page' ? announcement.tone : undefined}>
         {announcement.scope === 'page' ? spoken : ''}
       </p>
+
+      <DemoPanel inert={panelOpen} onChanged={afterDemo} announce={announce} />
     </section>
   )
 }

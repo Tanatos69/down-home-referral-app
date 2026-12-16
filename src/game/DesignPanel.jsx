@@ -201,22 +201,26 @@ export default function DesignPanel({
         tabIndex={-1}
         ref={dialogRef}
       >
-        <div className="yard-panel-head">
-          <h3 id={titleId}>{spot.label}</h3>
-          <button type="button" className="yard-close" aria-label="Close" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
+        {/* The title and the status line stay at the top while the list scrolls, so a result is
+            seen even on a short phone sheet. */}
+        <div className="yard-panel-top">
+          <div className="yard-panel-head">
+            <h3 id={titleId}>{spot.label}</h3>
+            <button type="button" className="yard-close" aria-label="Close" onClick={onClose}>
+              <CloseIcon />
+            </button>
+          </div>
 
-        {/* Results and refusals of Buy and Use, shown and spoken here: with aria-modal the page behind
-            (and its status line) is hidden from screen readers, and the scrim covers it. */}
-        <p
-          className={`yard-panel-status${status.tone === 'error' ? ' yard-panel-status--error' : ''}`}
-          aria-live="polite"
-          data-empty={status.empty}
-        >
-          {status.text}
-        </p>
+          {/* Results and refusals of Buy and Use, shown and spoken here: with aria-modal the page behind
+              (and its status line) is hidden from screen readers, and the scrim covers it. */}
+          <p
+            className={`yard-panel-status${status.tone === 'error' ? ' yard-panel-status--error' : ''}`}
+            aria-live="polite"
+            data-empty={status.empty}
+          >
+            {status.text}
+          </p>
+        </div>
 
         {lockedMessage ? (
           <div className="yard-panel-body">

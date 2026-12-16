@@ -111,6 +111,15 @@ export const AMBIENT = {
 // `dustPuffs`: how many painted dust puffs rise at the spot's foot.
 export const REVEAL = { ms: 1800, pushScale: 1.04, dustPuffs: 7 }
 
+// The fog over houses the member has not reached, and the fog that lifts the first time they see
+// a house's yard after moving in. `clearMs`: how long it takes to lift. `storagePrefix`: where the
+// browser remembers, per house, that it has played (cosmetic, kept only in this browser).
+export const FOG = { clearMs: 2400, storagePrefix: 'dh-yard-fog-cleared-' }
+
+// The demo panel (shown in development and with ?demo=1). `defaultDollars`: what the two
+// dollar boxes start with.
+export const DEMO = { defaultDollars: 100 }
+
 // The design panel's "Create" entry (AI Remix, Task 4.4). The price is part of the label until
 // shared/ai.config.js exists; it is the same 100 points as the AI rules.
 export const AI_CREATE_LABEL = '✨ Create a new one · 100 pts'

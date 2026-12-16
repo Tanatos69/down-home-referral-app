@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { HOUSES } from '../../shared/game.config.js'
 import { api } from '../api'
 
 // The game's one door to the server. It holds the member (`me`) and the yard of the house
 // on show, and every change goes through a helper here that stores the server's answer
 // ({ ...yard, me }). The server decides everything; the helpers only send intents.
 //
-//   const { me, yard, loading, error, busy, refresh, pick, buy, equip, markRevealed } = useApi()
+//   const { me, yard, pending, loading, error, busy, refresh, show, pick, buy, equip, markRevealed } = useApi()
 //
-// The helpers return { ok: true }, { ok: false, error } (error is { status, error, code }), or
+// `refresh()` refetches the member and the yard on show; `show(house)` fetches another house's
+// yard to show. Both resolve to { me, yard, pending } (what the server said), or null when the
+// request failed. A member who has moved house is followed: the next refetch shows the new house.
+//
+// `pending` is { [houseId]: spotIds }: the spots unlocked but not yet shown (the yard's
+// `newSpots`), for the house on show and, after a refetch, for every other house the member
+// can decorate, so that a spot unlocked in a house that is not on show is not missed.
+//
+// The change helpers return { ok: true }, { ok: false, error } (error is { status, error, code }), or
 // { ok: false, ignored: true } for a change started while another was still under way. The
 // caller decides what to say. After a refusal the state is refetched, because the
 // screen was probably out of date.
+
+const houseRank = (houseId) => HOUSES.findIndex((house) => house.id === houseId)
 
 // A short sentence for a failed load.
 export function describeError(error) {
@@ -30,11 +41,12 @@ export function friendlyError(error, { cost } = {}) {
 }
 
 export function useApi() {
-  const [data, setData] = useState({ me: null, yard: null })
+  const [data, setData] = useState({ me: null, yard: null, pending: {} })
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const shownHouse = useRef(null) // the house whose yard is on show
+  const knownHouse = useRef(null) // the member's own house in the last answer used
   // Answers can arrive out of order. Each request takes a number when it starts, and an
   // answer is used only if no later request has been used already.
   const issued = useRef(0)
@@ -43,22 +55,35 @@ export function useApi() {
   const accept = useCallback((ticket, next) => {
     if (ticket < used.current) return false
     used.current = ticket
-    shownHouse.current = next.yard.house
-    setData(next)
+    knownHouse.current = next.me.house
+    // Houses not fetched this time keep what was last known about them.
+    setData((previous) => ({ ...next, pending: { ...previous.pending, ...next.pending } }))
     setError(null)
     return true
   }, [])
 
-  // Fetches the member and a yard: `house`, else the one on show, else the member's own.
+  // Fetches the member and a yard: `house`, else the member's own house when it has changed
+  // since the last answer, else the one on show, else the member's own.
   const fetchAll = useCallback(
     async (house) => {
       const ticket = ++issued.current
       try {
         const me = await api.get('/api/me')
-        const yard = await api.get(`/api/yard/${house ?? shownHouse.current ?? me.house}`)
-        accept(ticket, { me, yard })
+        const moved = knownHouse.current !== null && me.house !== knownHouse.current
+        const target = house ?? (moved ? me.house : (shownHouse.current ?? me.house))
+        shownHouse.current = target
+        const yard = await api.get(`/api/yard/${target}`)
+        // The other houses the member can decorate: only to know what waits for a first look.
+        const others = HOUSES.filter((house) => house.id !== target && houseRank(house.id) <= houseRank(me.house))
+        const looked = await Promise.all(
+          others.map((house) => api.get(`/api/yard/${house.id}`).then((other) => [house.id, other.newSpots], () => null)),
+        )
+        const pending = { [target]: yard.newSpots, ...Object.fromEntries(looked.filter(Boolean)) }
+        accept(ticket, { me, yard, pending })
+        return { me, yard, pending }
       } catch (failure) {
         if (ticket >= used.current) setError(failure)
+        return null
       }
     },
     [accept],
@@ -70,9 +95,16 @@ export function useApi() {
 
   // Starts a refetch of the member and the yard on show (called from handlers; the answer
   // lands in `me` and `yard`). Clears an earlier load error so the screen can say "loading".
-  const refresh = useCallback(
+  const refresh = useCallback(() => {
+    setError(null)
+    return fetchAll()
+  }, [fetchAll])
+
+  // Fetches the yard of another house (a tab) and shows it, with the member.
+  const show = useCallback(
     (house) => {
       setError(null)
+      shownHouse.current = house
       return fetchAll(house)
     },
     [fetchAll],
@@ -83,7 +115,7 @@ export function useApi() {
       const ticket = ++issued.current
       try {
         const { me, ...yard } = await api.post(path, body)
-        accept(ticket, { me, yard })
+        accept(ticket, { me, yard, pending: { [yard.house]: yard.newSpots } })
         return { ok: true }
       } catch (failure) {
         if (failure?.status) fetchAll() // the server answered "no": see what is true now
@@ -118,10 +150,12 @@ export function useApi() {
   return {
     me: data.me,
     yard: data.yard,
+    pending: data.pending,
     loading: data.yard === null && error === null,
     error,
     busy,
     refresh,
+    show,
     pick,
     buy,
     equip,

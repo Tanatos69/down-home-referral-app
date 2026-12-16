@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 // A hash keeps links working with Vite's dev server and any static host, with no server setup.
 export const HOME = '/my-down-home'
 
+// A query after the path (#/my-down-home?demo=1) is not part of the route.
 function current() {
-  return window.location.hash.slice(1) || HOME
+  return window.location.hash.slice(1).split('?')[0] || HOME
 }
 
 export function useRoute() {
