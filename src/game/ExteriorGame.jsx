@@ -44,7 +44,7 @@ export default function ExteriorGame() {
     scrollBehavior.current = reducedMotion ? 'auto' : 'smooth'
   })
   const game = useApi()
-  const { me, yard, pending, loading, busy, refresh, show } = game
+  const { me, yard, pending, loading, fetching, busy, refresh, show } = game
   const { pick, buy, equip, markRevealed } = game
   const idPrefix = useId()
   const panelId = `${idPrefix}-panel`
@@ -242,6 +242,15 @@ export default function ExteriorGame() {
   useEffect(() => {
     if (yardShown && reducedMotion && !hasClearedFog(yard.house)) markFogCleared(yard.house)
   }, [yardShown, yard, reducedMotion])
+
+  // The yard held by the hook can be of another house than the tab (answers that arrived out of
+  // order, or a member who moved house while a change was under way): when nothing is on its
+  // way, ask for the tab's yard. Not after a failure (the note offers "Try again"), or a server
+  // that keeps failing would be asked again and again.
+  const wantsYard = me !== null && viewHouse !== null && yard !== null && !foggy && yard.house !== viewHouse
+  useEffect(() => {
+    if (wantsYard && !fetching && !game.error) show(viewHouse)
+  }, [wantsYard, fetching, game.error, viewHouse, show])
 
   function selectHouse(houseId) {
     setViewHouse(houseId)
