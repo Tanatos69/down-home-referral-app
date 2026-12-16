@@ -46,10 +46,33 @@ export default function ExteriorGame() {
   const [handled, setHandled] = useState(() => new Set())
   // True for a moment after a reveal, so that a second one waiting starts from a clean frame.
   const [cooling, setCooling] = useState(false)
-  const [announcement, setAnnouncement] = useState({ text: '', count: 0 })
+  // The latest message. `scope` is where it is shown and spoken: 'panel' (inside the open
+  // dialog, where it can be seen and heard: with aria-modal the page behind is hidden from
+  // screen readers and covered by the scrim) or 'page' (the status line under the scene).
+  // `tone` is 'error' for a refusal.
+  const [announcement, setAnnouncement] = useState({ text: '', count: 0, scope: 'page', tone: 'info' })
 
-  // A message for the live region. The count makes the same sentence read out again.
-  const announce = useCallback((text) => setAnnouncement((last) => ({ text, count: last.count + 1 })), [])
+  // The count makes the same sentence read out again (a trailing no-break space on every other one).
+  const announce = useCallback(
+    (text, { scope = 'page', tone = 'info' } = {}) =>
+      setAnnouncement((last) => ({ text, count: last.count + 1, scope, tone })),
+    [],
+  )
+  const spoken = announcement.text + (announcement.count % 2 === 0 ? '' : '\u00a0')
+
+  const forPanel = announcement.scope === 'panel' && announcement.text !== ''
+  const panelStatus = forPanel
+    ? { text: spoken, empty: false, tone: announcement.tone }
+    : { text: '', empty: true, tone: 'info' }
+
+  // Opening a panel starts with no message, so an old one is not shown as if it were new.
+  const openPanel = useCallback(
+    (spotId) => {
+      announce('')
+      setSelectedSpot(spotId)
+    },
+    [announce],
+  )
 
   // A house can have several scenes; the tabs for them come with a later task, so the first one for now.
   const yardScene = yard?.scenes[0]
@@ -119,26 +142,33 @@ export default function ExteriorGame() {
   const yardSpot = yardScene?.spots.find((spot) => spot.spotId === selectedSpot)
 
   // The three things the panel can ask for. Each says what happened through the live region.
+  const inPanel = { scope: 'panel' }
+  const inPanelError = { scope: 'panel', tone: 'error' }
+
   async function pickDesign(optionId) {
     const result = await pick(spotConfig.id, optionId)
     if (result.ignored) return
-    if (!result.ok) return announce(friendlyError(result.error))
+    if (!result.ok) return announce(friendlyError(result.error), inPanelError)
+    // The reveal plays on the scene, which the panel was covering, so the panel closes and the
+    // message moves to the status line. Both in one go: the panel never shows it.
+    closePanel(spotConfig.id)
     announce(`${designName(spotConfig, optionId)} is on show`)
-    closePanel(spotConfig.id) // the reveal plays on the scene, which the panel was covering
   }
 
   async function buyDesign(optionId) {
     const result = await buy(optionId)
     if (result.ignored) return
-    if (!result.ok) return announce(friendlyError(result.error, { cost: OTHER_DESIGN_COST[spotConfig.house] }))
-    announce(`${designName(spotConfig, optionId)} is yours. Choose Use to show it`)
+    if (!result.ok) {
+      return announce(friendlyError(result.error, { cost: OTHER_DESIGN_COST[spotConfig.house] }), inPanelError)
+    }
+    announce(`${designName(spotConfig, optionId)} is yours. Choose Use to show it`, inPanel)
   }
 
   async function useDesign(designRef) {
     const result = await equip(spotConfig.id, designRef)
     if (result.ignored) return
-    if (!result.ok) return announce(friendlyError(result.error))
-    announce(`${designName(spotConfig, designRef)} is on show`)
+    if (!result.ok) return announce(friendlyError(result.error), inPanelError)
+    announce(`${designName(spotConfig, designRef)} is on show`, inPanel)
   }
 
   let body
@@ -165,7 +195,7 @@ export default function ExteriorGame() {
         manifest={manifest}
         placements={placements}
         yardScene={yardScene}
-        onSpot={setSelectedSpot}
+        onSpot={openPanel}
         paused={paused}
         revealSpotId={revealSpotId}
         onRevealDone={finishReveal}
@@ -198,6 +228,7 @@ export default function ExteriorGame() {
           me={me}
           optionsById={OPTIONS_BY_ID}
           busy={busy}
+          status={panelStatus}
           onPick={pickDesign}
           onBuy={buyDesign}
           onEquip={useDesign}
@@ -205,10 +236,10 @@ export default function ExteriorGame() {
         />
       )}
 
-      {/* The one polite live region: results and errors are announced here. */}
+      {/* The polite live region for the page. While a panel is open its messages are shown and
+          spoken inside the dialog instead (see DesignPanel), so each message has one voice. */}
       <p className="yard-live" aria-live="polite">
-        {announcement.text}
-        {announcement.count % 2 === 0 ? '' : ' '}
+        {announcement.scope === 'page' ? spoken : ''}
       </p>
     </section>
   )

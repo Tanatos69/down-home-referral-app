@@ -70,7 +70,7 @@ function hotspotBox(spot, shown, firstOption, placements) {
 
 function hotspotLabel(spot, config, shown) {
   if (!spot.unlocked) return `${config.label}: locked, ${config.cost} blooms`
-  if (spot.equipped) return `${config.label}: ${shown?.name ?? 'your own design'}`
+  if (spot.equipped) return `${config.label}: ${shown?.name ?? 'Your design'}`
   return `${config.label}: empty, pick a design`
 }
 
@@ -92,7 +92,7 @@ export default function Scene({
 
   const optionsById = new Map(manifest.options.map((option) => [option.id, option]))
 
-  // What is on show. A design this file does not know (a member's own AI design, drawn by a
+  // What is on show. A design this file does not know (a member's AI design, drawn by a
   // later task) has no layer here.
   const layers = []
   let swapOption = null

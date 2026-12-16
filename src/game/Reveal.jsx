@@ -45,16 +45,33 @@ export default function Reveal({ spotId, box, paused = false, onDone }) {
     }
   }, [reducedMotion, paused, finish])
 
-  // A tap or any key skips it.
+  // A tap or any key skips it, but only while it is running. While it is paused (off screen,
+  // another tab, the window without focus) the member has not seen it, so a touch that starts
+  // a scroll, a Space or Tab, or the click that gives the window its focus back must not end it.
+  // The listeners are armed two frames after each (re)start, so the input that caused the
+  // restart (the refocusing click) is not taken for a skip.
   useEffect(() => {
-    if (reducedMotion) return undefined
-    window.addEventListener('pointerdown', finish)
-    window.addEventListener('keydown', finish)
-    return () => {
-      window.removeEventListener('pointerdown', finish)
-      window.removeEventListener('keydown', finish)
+    if (reducedMotion || paused) return undefined
+    let armed = false
+    let outer = 0
+    let inner = 0
+    outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        armed = true
+      })
+    })
+    const skip = () => {
+      if (armed) finish()
     }
-  }, [reducedMotion, finish])
+    window.addEventListener('pointerdown', skip)
+    window.addEventListener('keydown', skip)
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+      window.removeEventListener('pointerdown', skip)
+      window.removeEventListener('keydown', skip)
+    }
+  }, [reducedMotion, paused, finish])
 
   if (reducedMotion) return null
 

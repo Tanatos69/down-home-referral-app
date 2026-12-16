@@ -450,6 +450,29 @@
   padding: 4px 16px 8px 20px;
 }
 
+/* What just happened, read out too (aria-live). It keeps no room while it is empty. */
+.yard-panel-status {
+  margin: 4px 16px 4px 20px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--green);
+  border-radius: 6px;
+  background: var(--cream);
+  color: var(--navy);
+  font-size: 14px;
+}
+
+.yard-panel-status--error {
+  border-left-color: var(--alert);
+  color: var(--alert); /* 5.0:1 on --cream */
+}
+
+.yard-panel-status[data-empty='true'] {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+}
+
 .yard-panel-lead {
   margin: 8px 0 4px;
   font-size: 17px;

@@ -14,6 +14,9 @@ import { AI_CREATE_LABEL, HOUSES, OTHER_DESIGN_COST } from '../../shared/game.co
 //   - the "Create a new one" entry, always there and not usable yet
 // A locked spot lists nothing to do, only why it is locked.
 //
+// Messages about what just happened (bought, on show, not enough blooms, a failed request)
+// arrive as `status` and are shown and spoken inside the dialog.
+//
 // Buttons that cannot be used right now use aria-disabled, not `disabled`, so they stay
 // reachable by keyboard and screen reader, with the reason read out through aria-describedby.
 // The panel only sends intents: onPick(optionId), onBuy(optionId), onEquip(designRef).
@@ -66,7 +69,18 @@ function DesignRow({ thumb, name, note, action, busy }) {
   )
 }
 
-export default function DesignPanel({ spot, yardSpot, me, optionsById, busy = false, onPick, onBuy, onEquip, onClose }) {
+export default function DesignPanel({
+  spot,
+  yardSpot,
+  me,
+  optionsById,
+  busy = false,
+  status = { text: '', empty: true, tone: 'info' },
+  onPick,
+  onBuy,
+  onEquip,
+  onClose,
+}) {
   const titleId = useId()
   const createReasonId = useId()
   const dialogRef = useRef(null)
@@ -193,6 +207,16 @@ export default function DesignPanel({ spot, yardSpot, me, optionsById, busy = fa
             <CloseIcon />
           </button>
         </div>
+
+        {/* Results and refusals of Buy and Use, shown and spoken here: with aria-modal the page behind
+            (and its status line) is hidden from screen readers, and the scrim covers it. */}
+        <p
+          className={`yard-panel-status${status.tone === 'error' ? ' yard-panel-status--error' : ''}`}
+          aria-live="polite"
+          data-empty={status.empty}
+        >
+          {status.text}
+        </p>
 
         {lockedMessage ? (
           <div className="yard-panel-body">
