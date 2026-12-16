@@ -1,28 +1,28 @@
 import { useEffect, useState } from 'react'
 import { AMBIENT } from '../../../shared/game.config.js'
 
-// True when the game should stand still: the tab is hidden, the window lost focus, or less
+// True when the game should stand still: the tab is hidden, the window has no focus, or less
 // than AMBIENT.pauseBelowVisible of the element `ref` points to is on screen.
 // `ref` must already be attached when the component first renders (do not hang it on
-// something that only appears after loading).
+// something that only appears after loading). Point it at the scene, not at a taller
+// section that also holds a panel, or the panel would count as "off screen".
 export function useVisibilityPause(ref) {
   const [hidden, setHidden] = useState(() => document.hidden)
-  // Starts false and only the window's focus and blur events change it, so a window that
-  // opens without focus keeps running until its first event.
-  const [blurred, setBlurred] = useState(false)
+  // Asked of the document each time, never toggled by hand: a window that opens without
+  // focus starts paused, and the next focus event un-pauses it, so it cannot stay stuck.
+  const [blurred, setBlurred] = useState(() => !document.hasFocus())
   const [offscreen, setOffscreen] = useState(false)
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden)
-    const onBlur = () => setBlurred(true)
-    const onFocus = () => setBlurred(false)
+    const onFocusChange = () => setBlurred(!document.hasFocus())
     document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('blur', onBlur)
-    window.addEventListener('focus', onFocus)
+    window.addEventListener('blur', onFocusChange)
+    window.addEventListener('focus', onFocusChange)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('blur', onBlur)
-      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onFocusChange)
+      window.removeEventListener('focus', onFocusChange)
     }
   }, [])
 

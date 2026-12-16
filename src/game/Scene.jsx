@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { AMBIENT, SCENE_CANVAS, SCENES, SPOTS, SWAP_HOTSPOT } from '../../shared/game.config.js'
+import { AMBIENT, REVEAL, SCENE_CANVAS, SCENES, SPOTS, SWAP_HOTSPOT } from '../../shared/game.config.js'
+import Reveal from './Reveal'
 import { useReducedMotion } from './hooks/useReducedMotion'
 
 // One scene of the yard: the base picture, the designs the member has on show, a little
@@ -8,6 +9,11 @@ import { useReducedMotion } from './hooks/useReducedMotion'
 // Everything is placed in scene pixels (the 1536x1024 picture) as percentages of the stage,
 // so it scales with the stage. See shared/game.config.js (SCENE_CANVAS) and
 // shared/placements.json.
+//
+// While `revealSpotId` is set, that spot's design settles in (the reveal): its layer eases in,
+// dust rises at its foot (<Reveal>), and the stage pushes in a little towards it. All of it is
+// transform and opacity in CSS (game.css, "The reveal"); <Reveal> keeps the time and calls
+// onRevealDone(spotId) when it is over or skipped.
 
 const SPOT_BY_ID = new Map(SPOTS.map((spot) => [spot.id, spot]))
 const pct = (value, total) => `${(value / total) * 100}%`
@@ -68,7 +74,16 @@ function hotspotLabel(spot, config, shown) {
   return `${config.label}: empty, pick a design`
 }
 
-export default function Scene({ scene, manifest, placements, yardScene, onSpot, paused }) {
+export default function Scene({
+  scene,
+  manifest,
+  placements,
+  yardScene,
+  onSpot,
+  paused,
+  revealSpotId = null,
+  onRevealDone,
+}) {
   const reducedMotion = useReducedMotion()
   const still = paused || reducedMotion
   const viewportRef = useRef(null)
@@ -81,11 +96,14 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
   // later task) has no layer here.
   const layers = []
   let swapOption = null
+  let swapSpotId = null
   for (const spot of yardScene.spots) {
     const option = spot.equipped ? optionsById.get(spot.equipped) : null
     if (!option) continue
-    if (option.mode === 'swap') swapOption = option
-    else layers.push({ spotId: spot.spotId, option })
+    if (option.mode === 'swap') {
+      swapOption = option
+      swapSpotId = spot.spotId
+    } else layers.push({ spotId: spot.spotId, option })
   }
 
   // One hotspot per spot, in config order (that is the Tab order).
@@ -100,6 +118,10 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
   // it can still be tapped. z-index, not DOM order, so the Tab order stays as it is.
   const byArea = [...hotspots].sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h)
   const stacking = new Map(byArea.map(({ spot }, rank) => [spot.spotId, rank + 1]))
+
+  const revealing = hotspots.find(({ spot }) => spot.spotId === revealSpotId) ?? null
+  // Nothing moves under reduced motion: <Reveal> then ends the reveal at once.
+  const animateReveal = revealing !== null && !reducedMotion
 
   const swayable = new Set(AMBIENT.swaySpots)
   const loops = ambientLoops(
@@ -147,13 +169,19 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
   return (
     <div className="yard-viewport" ref={viewportRef}>
       <div
-        className={`yard-stage${still ? ' yard-stage--still' : ''}`}
+        className={`yard-stage${still ? ' yard-stage--still' : ''}${animateReveal ? ' yard-stage--push yard-reveal-anim' : ''}`}
         ref={stageRef}
         role="group"
         aria-label={`Yard scene: ${sceneLabel}`}
         style={{
           aspectRatio: `${SCENE_CANVAS.w} / ${SCENE_CANVAS.h}`,
           '--scene-ratio': SCENE_CANVAS.w / SCENE_CANVAS.h,
+          ...(animateReveal && {
+            '--reveal-ms': `${REVEAL.ms}ms`,
+            '--reveal-push': REVEAL.pushScale,
+            '--push-x': pct(revealing.box.x + revealing.box.w / 2, SCENE_CANVAS.w),
+            '--push-y': pct(revealing.box.y + revealing.box.h / 2, SCENE_CANVAS.h),
+          }),
         }}
       >
         {clouds.length > 0 && (
@@ -165,7 +193,12 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
         )}
 
         {swapOption ? (
-          <Art key={swapOption.id} option={swapOption} sizes={sizesFor(SCENE_CANVAS.w)} className="yard-base" />
+          <Art
+            key={swapOption.id}
+            option={swapOption}
+            sizes={sizesFor(SCENE_CANVAS.w)}
+            className={`yard-base${animateReveal && revealSpotId === swapSpotId ? ' yard-base--reveal yard-reveal-anim' : ''}`}
+          />
         ) : (
           <picture className="yard-base">
             <source type="image/avif" srcSet={scene.base.avif} />
@@ -190,12 +223,19 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
 
         {layers.map(({ spotId, option }) => {
           const placed = placementOf(placements, option)
+          // A layer that is being revealed does not sway: both would animate its transform.
+          const classes =
+            animateReveal && spotId === revealSpotId
+              ? ' yard-layer--reveal yard-reveal-anim'
+              : swaying.has(spotId)
+                ? ' yard-layer--sway yard-loop'
+                : ''
           return (
             <Art
               key={option.id}
               option={option}
               sizes={sizesFor(placed.w)}
-              className={`yard-layer${swaying.has(spotId) ? ' yard-layer--sway yard-loop' : ''}`}
+              className={`yard-layer${classes}`}
               style={{
                 left: pct(placed.x, SCENE_CANVAS.w),
                 top: pct(placed.y, SCENE_CANVAS.h),
@@ -204,6 +244,10 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
             />
           )
         })}
+
+        {revealing && (
+          <Reveal key={revealSpotId} spotId={revealSpotId} box={revealing.box} paused={still} onDone={onRevealDone} />
+        )}
 
         <div className="yard-grain" aria-hidden="true" />
 
@@ -215,6 +259,7 @@ export default function Scene({ scene, manifest, placements, yardScene, onSpot, 
               type="button"
               className="yard-hotspot"
               data-state={state}
+              data-spot-id={spot.spotId}
               aria-label={hotspotLabel(spot, config, shown)}
               style={{
                 left: pct(box.x + box.w / 2, SCENE_CANVAS.w),

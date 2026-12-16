@@ -105,6 +105,16 @@ export const AMBIENT = {
   },
 }
 
+// The reveal of a spot's design: one settle-in (ghost, commit, dust, a gentle camera push)
+// of `ms` milliseconds, kept between 1.5 and 2 s, that a tap or key skips.
+// `pushScale`: how far the camera pushes in on the spot (1 = not at all).
+// `dustPuffs`: how many painted dust puffs rise at the spot's foot.
+export const REVEAL = { ms: 1800, pushScale: 1.04, dustPuffs: 7 }
+
+// The design panel's "Create" entry (AI Remix, Task 4.4). The price is part of the label until
+// shared/ai.config.js exists; it is the same 100 points as the AI rules.
+export const AI_CREATE_LABEL = '✨ Create a new one · 100 pts'
+
 // Spots: the 12 places you can decorate, in unlock order. Each has 3 design
 // options (`n` is 1..3). `cost` is the bloom cost to unlock the spot.
 // `sourceDir` and each option's `file` locate the art, relative to the design

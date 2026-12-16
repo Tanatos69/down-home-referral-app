@@ -22,7 +22,7 @@ async function request(method, path, body, idempotencyKey) {
   }
 
   if (!res.ok) {
-    throw { status: res.status, error: data?.error ?? res.statusText }
+    throw { status: res.status, error: data?.error ?? res.statusText, code: data?.code }
   }
   return data
 }

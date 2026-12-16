@@ -1,73 +1,164 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './game.css'
 import manifest from '../../shared/exterior.manifest.json'
 import placements from '../../shared/placements.json'
-import { HOUSES, SPOTS } from '../../shared/game.config.js'
-import { api } from '../api'
+import { HOUSES, OTHER_DESIGN_COST, SPOTS } from '../../shared/game.config.js'
+import DesignPanel from './DesignPanel'
 import Scene from './Scene'
+import { useReducedMotion } from './hooks/useReducedMotion'
 import { useVisibilityPause } from './hooks/useVisibilityPause'
+import { describeError, friendlyError, useApi } from './useApi'
 
 // The yard game. It loads as its own chunk (see App.jsx) when VITE_FEATURE_YARD=1.
-// This task: fetch the member and their house's yard, draw the first scene, and remember
-// which spot was tapped. The design panel, scene tabs, top bar and the rest come later.
+// So far: the first scene of the member's house, the design panel for a tapped spot (free
+// pick, buy, swap), and the reveal of a design settling in. Scene tabs, the top bar and the
+// rest come later.
 
-const SPOT_LABEL = Object.fromEntries(SPOTS.map((spot) => [spot.id, spot.label]))
+const SPOT_BY_ID = new Map(SPOTS.map((spot) => [spot.id, spot]))
+const OPTIONS_BY_ID = new Map(manifest.options.map((option) => [option.id, option]))
+const PHONE = '(max-width: 699px)'
 
-function describeError(error) {
-  if (error?.error) return `The server said: ${error.error}.`
-  return 'The server did not answer. Is it running?'
+// What a design is called, for announcements: a standard design by name, else the member's own.
+function designName(spot, designRef) {
+  return spot.options.find((option) => `${spot.id}-${option.n}` === designRef)?.name ?? 'Your design'
 }
+
+const hotspotOf = (root, spotId) => root?.querySelector(`[data-spot-id="${spotId}"]`)
 
 export default function ExteriorGame() {
   const rootRef = useRef(null)
-  const paused = useVisibilityPause(rootRef)
-  const [attempt, setAttempt] = useState(0)
-  const [load, setLoad] = useState({ status: 'loading' })
-  const [selectedSpot, setSelectedSpot] = useState(null)
-
+  const sceneRef = useRef(null)
+  const paused = useVisibilityPause(sceneRef)
+  // Read by the scroll effects below, which must not run again when the setting changes.
+  const reducedMotion = useReducedMotion()
+  const scrollBehavior = useRef('smooth')
   useEffect(() => {
-    let cancelled = false
-    async function run() {
-      try {
-        const me = await api.get('/api/me')
-        const yard = await api.get(`/api/yard/${me.house}`)
-        if (!cancelled) setLoad({ status: 'ready', me, yard })
-      } catch (error) {
-        if (!cancelled) setLoad({ status: 'error', message: describeError(error) })
+    scrollBehavior.current = reducedMotion ? 'auto' : 'smooth'
+  })
+  const game = useApi()
+  const { me, yard, loading, busy, refresh } = game
+  const { pick, buy, equip, markRevealed } = game
+
+  const [selectedSpot, setSelectedSpot] = useState(null)
+  // Spots whose reveal is over but not yet saved as revealed. A spot stays in here for good if
+  // saving fails, so it cannot play again and again; once saved it leaves (a demo reset can
+  // later give the spot a new reveal).
+  const [handled, setHandled] = useState(() => new Set())
+  // True for a moment after a reveal, so that a second one waiting starts from a clean frame.
+  const [cooling, setCooling] = useState(false)
+  const [announcement, setAnnouncement] = useState({ text: '', count: 0 })
+
+  // A message for the live region. The count makes the same sentence read out again.
+  const announce = useCallback((text) => setAnnouncement((last) => ({ text, count: last.count + 1 })), [])
+
+  // A house can have several scenes; the tabs for them come with a later task, so the first one for now.
+  const yardScene = yard?.scenes[0]
+  const scene = manifest.scenes.find((s) => s.id === yardScene?.sceneId)
+
+  // The spot whose design should settle in now: unlocked and on show, but its reveal has not
+  // been marked yet. That is a spot that was just picked, or one whose reveal was cut short
+  // by leaving the page. Not while a panel is open.
+  const dueSpot =
+    yardScene?.spots.find((spot) => spot.unlocked && !spot.revealed && spot.equipped && !handled.has(spot.spotId))
+      ?.spotId ?? null
+  const revealSpotId = selectedSpot || cooling ? null : dueSpot
+
+  const finishReveal = useCallback(
+    async (spotId) => {
+      setHandled((previous) => new Set(previous).add(spotId))
+      setCooling(true)
+      requestAnimationFrame(() => requestAnimationFrame(() => setCooling(false)))
+      const result = await markRevealed(spotId)
+      if (result.ok) {
+        setHandled((previous) => {
+          const next = new Set(previous)
+          next.delete(spotId)
+          return next
+        })
+      }
+    },
+    [markRevealed],
+  )
+
+  // Focus goes back to the spot's hotspot when its panel closes. This runs after the page
+  // behind the panel is no longer inert, so the hotspot can take it. On a phone the page
+  // also scrolls the spot to the middle of the screen, where the reveal can be seen.
+  const lastSpot = useRef(null)
+  useEffect(() => {
+    if (lastSpot.current && !selectedSpot) {
+      const hotspot = hotspotOf(rootRef.current, lastSpot.current)
+      hotspot?.focus({ preventScroll: true })
+      if (window.matchMedia(PHONE).matches) {
+        hotspot?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: scrollBehavior.current })
       }
     }
-    run()
-    return () => {
-      cancelled = true
-    }
-  }, [attempt])
+    lastSpot.current = selectedSpot
+  }, [selectedSpot])
 
-  function retry() {
-    setLoad({ status: 'loading' })
-    setAttempt((n) => n + 1)
+  // On a phone the sheet covers the lower part of the screen: scroll the page so the spot
+  // sits in the part that is left, where a swap can be seen. (The section grows by the
+  // sheet's height while it is open, so the page can scroll that far: see data-sheet.)
+  useEffect(() => {
+    if (!selectedSpot || !window.matchMedia(PHONE).matches) return undefined
+    const frame = requestAnimationFrame(() => {
+      const hotspot = hotspotOf(rootRef.current, selectedSpot)
+      const sheet = rootRef.current?.querySelector('.yard-panel')
+      if (!hotspot || !sheet) return
+      const free = window.innerHeight - sheet.getBoundingClientRect().height
+      const box = hotspot.getBoundingClientRect()
+      const centre = box.top + box.height / 2
+      if (centre > 0 && centre < free) return // already in sight
+      window.scrollBy({ top: centre - free / 2, behavior: scrollBehavior.current })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selectedSpot])
+
+  const closePanel = useCallback((spotId) => setSelectedSpot((current) => (current === spotId ? null : current)), [])
+
+  const spotConfig = selectedSpot ? SPOT_BY_ID.get(selectedSpot) : null
+  const yardSpot = yardScene?.spots.find((spot) => spot.spotId === selectedSpot)
+
+  // The three things the panel can ask for. Each says what happened through the live region.
+  async function pickDesign(optionId) {
+    const result = await pick(spotConfig.id, optionId)
+    if (result.ignored) return
+    if (!result.ok) return announce(friendlyError(result.error))
+    announce(`${designName(spotConfig, optionId)} is on show`)
+    closePanel(spotConfig.id) // the reveal plays on the scene, which the panel was covering
+  }
+
+  async function buyDesign(optionId) {
+    const result = await buy(optionId)
+    if (result.ignored) return
+    if (!result.ok) return announce(friendlyError(result.error, { cost: OTHER_DESIGN_COST[spotConfig.house] }))
+    announce(`${designName(spotConfig, optionId)} is yours. Choose Use to show it`)
+  }
+
+  async function useDesign(designRef) {
+    const result = await equip(spotConfig.id, designRef)
+    if (result.ignored) return
+    if (!result.ok) return announce(friendlyError(result.error))
+    announce(`${designName(spotConfig, designRef)} is on show`)
   }
 
   let body
-  if (load.status === 'loading') {
+  if (loading) {
     body = (
       <div className="yard-note" role="status">
         <p>Loading your yard...</p>
       </div>
     )
-  } else if (load.status === 'error') {
+  } else if (!yard) {
     body = (
-      <div className="yard-note" role="alert">
-        <p>We could not load your yard. {load.message}</p>
-        <button type="button" onClick={retry}>
+      <div className="yard-note" role="status">
+        <p>We could not load your yard. {describeError(game.error)}</p>
+        <button type="button" onClick={() => refresh()}>
           Try again
         </button>
       </div>
     )
-  } else {
-    // A house can have several scenes; the tabs for them come with a later task, so the first one for now.
-    const yardScene = load.yard.scenes[0]
-    const scene = manifest.scenes.find((s) => s.id === yardScene?.sceneId)
-    body = scene ? (
+  } else if (scene) {
+    body = (
       <Scene
         key={scene.id}
         scene={scene}
@@ -76,23 +167,48 @@ export default function ExteriorGame() {
         yardScene={yardScene}
         onSpot={setSelectedSpot}
         paused={paused}
+        revealSpotId={revealSpotId}
+        onRevealDone={finishReveal}
       />
-    ) : (
-      <div className="yard-note" role="alert">
+    )
+  } else {
+    body = (
+      <div className="yard-note" role="status">
         <p>This house has no scene to show yet.</p>
       </div>
     )
   }
 
-  const houseName = load.status === 'ready' ? HOUSES.find((h) => h.id === load.yard.house)?.name : null
+  const houseName = yard ? HOUSES.find((h) => h.id === yard.house)?.name : null
+  const panelOpen = Boolean(spotConfig && yardSpot && me)
 
   return (
-    <section className="exterior-game" aria-label="Yard" ref={rootRef}>
-      <h2>{houseName ? `${houseName} yard` : 'Your yard'}</h2>
-      {body}
-      {/* Status messages are announced here. For now it only echoes the tapped spot. */}
+    <section className="exterior-game" aria-label="Yard" ref={rootRef} data-sheet={panelOpen ? 'open' : undefined}>
+      {/* The page behind an open panel is inert: no taps, no Tab, hidden from screen readers. */}
+      <div inert={panelOpen}>
+        <h2>{houseName ? `${houseName} yard` : 'Your yard'}</h2>
+        <div ref={sceneRef}>{body}</div>
+      </div>
+
+      {panelOpen && (
+        <DesignPanel
+          key={spotConfig.id}
+          spot={spotConfig}
+          yardSpot={yardSpot}
+          me={me}
+          optionsById={OPTIONS_BY_ID}
+          busy={busy}
+          onPick={pickDesign}
+          onBuy={buyDesign}
+          onEquip={useDesign}
+          onClose={() => closePanel(spotConfig.id)}
+        />
+      )}
+
+      {/* The one polite live region: results and errors are announced here. */}
       <p className="yard-live" aria-live="polite">
-        {selectedSpot ? `Selected: ${SPOT_LABEL[selectedSpot] ?? selectedSpot}` : ''}
+        {announcement.text}
+        {announcement.count % 2 === 0 ? '' : ' '}
       </p>
     </section>
   )

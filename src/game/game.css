@@ -3,6 +3,7 @@
 
 .exterior-game {
   --hit-min: 24px; /* smallest hotspot: 24 px on desktop, 44 px on phones (see the media query) */
+  --yard-muted: #4a5670; /* small grey-blue text: 7.2:1 on --card, 6.7:1 on --cream */
   margin-top: 24px;
 }
 
@@ -35,11 +36,12 @@
   background: var(--card);
 }
 
-/* Status messages (design equipped, spot selected...) are read out through this region. */
+/* Status messages (design equipped, not enough blooms...) are read out through this region.
+   Navy on the page is about 10:1; --slate here was only 3.5:1. */
 .yard-live {
   min-height: 1.5em;
   margin: 10px 0 0;
-  color: var(--slate);
+  color: var(--navy);
   font-size: 14px;
 }
 
@@ -105,8 +107,11 @@
   animation-iteration-count: infinite;
 }
 
-/* Paused: the tab is hidden, the window has no focus, or the game is off screen. */
-.yard-stage--still .yard-loop {
+/* Paused: the tab is hidden, the window has no focus, or the game is off screen. The reveal
+   stops too (<Reveal> stops its clock at the same time). */
+.yard-stage--still .yard-loop,
+.yard-stage--still .yard-reveal-anim,
+.yard-stage--still.yard-reveal-anim {
   animation-play-state: paused;
 }
 
@@ -270,25 +275,343 @@
   font: 700 13px/1 var(--sans);
 }
 
+/* ---- The reveal: a design settles in (REVEAL.ms, set as --reveal-ms on the stage) ---- */
+
+/* The ghost, the commit and the settle, as one animation on the layer: faint and a little
+   high, then it firms up, drops a hair past its place and rests. The percentages are shares
+   of --reveal-ms. The Estate Court's whole picture only fades. */
+.yard-layer--reveal {
+  animation: yard-reveal-layer var(--reveal-ms) ease-out both;
+}
+
+.yard-base--reveal {
+  animation: yard-reveal-base var(--reveal-ms) ease-out both;
+}
+
+@keyframes yard-reveal-layer {
+  0%,
+  20% {
+    opacity: 0.3;
+    transform: translateY(-16px);
+  }
+  34% {
+    opacity: 1;
+    transform: translateY(-16px);
+  }
+  70% {
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes yard-reveal-base {
+  0%,
+  20% {
+    opacity: 0.3;
+  }
+  40%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The camera push: the stage leans in towards the spot (--push-x, --push-y) and settles back. */
+.yard-stage--push {
+  transform-origin: var(--push-x) var(--push-y);
+  animation: yard-reveal-push var(--reveal-ms) ease-in-out both;
+}
+
+@keyframes yard-reveal-push {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(var(--reveal-push));
+  }
+}
+
+/* Dust: soft puffs along the foot of the spot (shapes only, no image). They start when the
+   design commits, drift up and out, and fade. --i is the puff's place, --n how many there are. */
+.yard-dust {
+  position: absolute;
+  pointer-events: none;
+}
+
+.yard-dust-puff {
+  --dx: calc((var(--i) - (var(--n) - 1) / 2) * 10px);
+  --lift: -18px;
+  position: absolute;
+  bottom: 0;
+  left: calc(6% + 88% * var(--i) / (var(--n) - 1));
+  width: 30px;
+  height: 20px;
+  margin-left: -15px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(211, 177, 150, 0.9) 0, rgba(248, 244, 234, 0.5) 45%, rgba(248, 244, 234, 0) 72%);
+  opacity: 0;
+  animation: yard-dust-rise calc(var(--reveal-ms) * 0.55) ease-out both;
+  animation-delay: calc(var(--reveal-ms) * 0.34);
+}
+
+.yard-dust-puff:nth-child(even) {
+  --lift: -30px;
+  animation-delay: calc(var(--reveal-ms) * 0.4);
+}
+
+@keyframes yard-dust-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--lift));
+  }
+}
+
+/* ---- The design panel: a side panel on a desktop, a bottom sheet on a phone ---- */
+
+.yard-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(36, 60, 98, 0.22);
+}
+
+.yard-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 100vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--tan);
+  background: var(--card);
+  box-shadow: -10px 0 28px rgba(36, 60, 98, 0.18);
+  color: var(--navy);
+  animation: yard-panel-side 0.2s ease-out;
+}
+
+.yard-panel:focus {
+  outline: none; /* focus lands here on open to name the dialog; the controls inside carry the rings */
+}
+
+@keyframes yard-panel-side {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes yard-panel-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.yard-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 4px 20px;
+}
+
+.yard-panel-head h3 {
+  margin: 0;
+  font: 700 20px/1.2 var(--serif);
+}
+
+.yard-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: max(var(--hit-min), 36px);
+  min-height: max(var(--hit-min), 36px);
+  padding: 0;
+  border: 1px solid var(--tan);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.yard-panel-body {
+  padding: 4px 16px 8px 20px;
+}
+
+.yard-panel-lead {
+  margin: 8px 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.yard-panel-sub {
+  margin: 4px 0 12px;
+  color: var(--yard-muted);
+  font-size: 14px;
+}
+
+.yard-designs {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yard-design {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--cream);
+}
+
+.yard-thumb {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--cream-deep);
+}
+
+.yard-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.yard-thumb-ai {
+  font-size: 26px;
+}
+
+.yard-design-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.yard-design-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.yard-design-note {
+  color: var(--yard-muted);
+  font-size: 13px;
+}
+
+/* Why a button cannot be used: dark orange, 5.4:1 on the panel's white. */
+.yard-design-note--reason {
+  color: var(--alert);
+}
+
+.yard-action {
+  min-width: 84px;
+  min-height: var(--hit-min);
+  padding: 6px 14px;
+  border: 1px solid var(--navy);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.yard-action--use,
+.yard-action--pick {
+  background: var(--navy);
+  color: #fff;
+}
+
+.yard-action--buy {
+  border-color: var(--tan);
+  background: var(--card);
+}
+
+/* "On show", a buy you cannot afford and the Create entry: dim and flat, still readable
+   (the button is aria-disabled, not disabled, so it can be reached and its reason heard). */
+.yard-action[aria-disabled='true'] {
+  border-style: dashed;
+  background: var(--cream-deep);
+  color: var(--yard-muted);
+  cursor: default;
+}
+
+.yard-action--state[aria-disabled='true'] {
+  border-style: solid;
+  border-color: var(--green);
+  color: var(--navy);
+}
+
+.yard-action:focus-visible,
+.yard-close:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #fff;
+}
+
+.yard-create {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 12px 16px 16px 20px;
+}
+
+.yard-create p {
+  margin: 0;
+}
+
+.yard-action--create {
+  width: 100%;
+  white-space: normal;
+}
+
 /* ---- Phones: the 3:2 scene is shown at full height and pans sideways ---- */
 
 @media (max-width: 699px) {
   .exterior-game {
     --hit-min: 44px;
     --yard-h: min(72vh, 600px);
+    --sheet-max: min(68vh, 560px); /* the tallest the bottom sheet gets */
   }
 
   @supports (height: 1svh) {
     .exterior-game {
       --yard-h: min(72svh, 600px);
+      --sheet-max: min(68svh, 560px);
     }
+  }
+
+  /* While the sheet is open the section is that much taller, so the page can scroll the
+     spot up out from under the sheet. */
+  .exterior-game[data-sheet] {
+    padding-bottom: var(--sheet-max);
   }
 
   .yard-viewport {
     height: var(--yard-h);
     overflow-x: auto;
     overflow-y: hidden;
-    touch-action: pan-x pan-y;
+    touch-action: pan-x pan-y pinch-zoom; /* swipes pan the scene or scroll the page; pinch still zooms */
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
   }
@@ -298,11 +621,45 @@
     width: calc(var(--yard-h) * var(--scene-ratio));
     height: var(--yard-h);
   }
+
+  /* The panel becomes a bottom sheet over the lower part of the screen. */
+  .yard-panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    width: auto;
+    max-height: var(--sheet-max);
+    border-left: 0;
+    border-top: 1px solid var(--tan);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 28px rgba(36, 60, 98, 0.18);
+    animation-name: yard-panel-sheet;
+  }
+
+  .yard-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .yard-design {
+    grid-template-columns: 56px 1fr auto;
+    gap: 10px;
+  }
+
+  .yard-thumb {
+    width: 56px;
+    height: 56px;
+  }
 }
 
 /* Reduced motion: no loops at all. The pictures stay as they are at rest. */
 @media (prefers-reduced-motion: reduce) {
-  .yard-loop {
+  .yard-loop,
+  .yard-layer--reveal,
+  .yard-base--reveal,
+  .yard-stage--push,
+  .yard-dust-puff,
+  .yard-panel {
     animation: none;
   }
 
