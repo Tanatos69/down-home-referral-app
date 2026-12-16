@@ -1,7 +1,9 @@
 import express from 'express'
+import { devRouter } from './routes/dev.js'
 import { meRouter } from './routes/me.js'
 
-export function createApp(db) {
+// `placementsFile` lets tests write somewhere other than shared/placements.json.
+export function createApp(db, { placementsFile } = {}) {
   const app = express()
   app.use(express.json())
 
@@ -10,6 +12,7 @@ export function createApp(db) {
     res.json({ server: 'ok', database: 'ok', sqlite: row.version })
   })
   app.use('/api', meRouter(db))
+  app.use('/api', devRouter({ placementsFile }))
 
   return app
 }

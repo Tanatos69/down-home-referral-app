@@ -1,0 +1,314 @@
+/* Dev-only placement tool. Self-contained: nothing here is used by the app. */
+.pt-root {
+  min-height: 100vh;
+  background: #f4f1ea;
+  color: #243c62;
+  padding: 12px 16px 32px;
+}
+
+.pt-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pt-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.pt-header a {
+  color: inherit;
+  min-height: 24px;
+}
+
+.pt-badge {
+  background: #b74406;
+  color: #fff;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
+.pt-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pt-dirty {
+  font-size: 0.875rem;
+  color: #5a6b7e;
+}
+
+.pt-dirty-on {
+  color: #b74406;
+  font-weight: 600;
+}
+
+.pt-status {
+  margin: 8px 0 12px;
+  font-size: 0.875rem;
+  min-height: 1.25em;
+}
+
+.pt-root button,
+.pt-root select,
+.pt-root input[type='number'] {
+  min-height: 32px;
+}
+
+.pt-root button {
+  border: 1px solid #b9c0cc;
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.pt-root button[aria-pressed='true'] {
+  border-color: #243c62;
+  box-shadow: 0 0 0 2px #243c62 inset;
+}
+
+.pt-root button.pt-primary {
+  background: #243c62;
+  color: #fff;
+  border-color: #243c62;
+}
+
+.pt-body {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.pt-side {
+  background: #fff;
+  border: 1px solid #ddd6c8;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pt-side h2 {
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 12px 0 0;
+  color: #5a6b7e;
+}
+
+.pt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8125rem;
+}
+
+.pt-field-wide {
+  width: 100%;
+}
+
+.pt-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pt-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  min-height: 24px;
+}
+
+.pt-check input {
+  width: 18px;
+  height: 18px;
+}
+
+.pt-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #5a6b7e;
+}
+
+.pt-options,
+.pt-anchor-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pt-anchor-list {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.pt-anchor-list button {
+  font-size: 0.8125rem;
+  padding: 2px 8px;
+}
+
+.pt-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 4px 8px;
+}
+
+.pt-option img {
+  width: 64px;
+  height: 48px;
+  object-fit: contain;
+  background: #eee9dd;
+  border-radius: 4px;
+  flex: none;
+}
+
+.pt-option small {
+  display: block;
+  color: #5a6b7e;
+  font-size: 0.75rem;
+}
+
+/* The stage keeps the 1536:1024 shape; everything inside is positioned in percentages. */
+.pt-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1536 / 1024;
+  background: #1f1f1f;
+  overflow: hidden;
+  border-radius: 8px;
+  user-select: none;
+  touch-action: none;
+}
+
+.pt-base,
+.pt-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pt-overlay {
+  pointer-events: none;
+}
+
+.pt-layer {
+  position: absolute;
+}
+
+.pt-layer img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.pt-layer-selected {
+  cursor: grab;
+  outline: 2px dashed rgb(255 0 255 / 0.8);
+  outline-offset: 0;
+}
+
+.pt-layer-selected:active {
+  cursor: grabbing;
+}
+
+.pt-layer-selected:focus-visible {
+  outline: 3px solid #ff00ff;
+}
+
+.pt-layer-selected.pt-locked {
+  pointer-events: none;
+  outline-color: rgb(255 0 255 / 0.3);
+}
+
+.pt-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  min-width: 28px;
+  min-height: 28px;
+  touch-action: none;
+}
+
+.pt-root .pt-marker {
+  border: 0;
+  background: none;
+  padding: 0;
+  box-shadow: none;
+}
+
+.pt-marker-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--marker, #e8590c);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  margin: 0 5px;
+}
+
+.pt-marker-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--marker, #e8590c);
+  text-shadow: -1px 0 #fff, 1px 0 #fff, 0 -1px #fff, 0 1px #fff;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pt-marker-chores {
+  --marker: #e8590c;
+}
+
+.pt-marker-visitors {
+  --marker: #1971c2;
+}
+
+.pt-marker-ornaments {
+  --marker: #9c36b5;
+}
+
+.pt-marker-feeder {
+  --marker: #2f9e44;
+}
+
+.pt-root .pt-marker-selected .pt-marker-dot {
+  box-shadow: 0 0 0 3px #ff00ff;
+}
+
+.pt-marker:focus-visible .pt-marker-dot {
+  box-shadow: 0 0 0 3px #ff00ff;
+}
+
+@media (max-width: 900px) {
+  .pt-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pt-main {
+    order: -1;
+  }
+}

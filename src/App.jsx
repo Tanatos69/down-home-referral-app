@@ -12,6 +12,12 @@ import Placeholder from './pages/Placeholder'
 const ExteriorGame = lazy(() => import('./game/ExteriorGame'))
 const SHOW_YARD = import.meta.env.VITE_FEATURE_YARD === '1'
 
+// The placement tool (#/dev/placement) exists only under `vite` (dev). In a
+// production build import.meta.env.DEV is false, so this import is dropped and
+// the tool never ships.
+const PlacementTool = import.meta.env.DEV ? lazy(() => import('./dev/PlacementTool')) : null
+const PLACEMENT_ROUTE = '/dev/placement'
+
 // How many rooms of each house are unlocked, given the total rooms unlocked so far.
 // A house unlocks together with its first room.
 function tierProgress(progress) {
@@ -50,6 +56,14 @@ function App() {
     setProgress(next)
     // Finishing a house opens its House Reward popup.
     if (TIERS.some((t, i) => before[i] < t.rooms.length && after[i] === t.rooms.length)) setShowReward(true)
+  }
+
+  if (PlacementTool && route === PLACEMENT_ROUTE) {
+    return (
+      <Suspense fallback={null}>
+        <PlacementTool />
+      </Suspense>
+    )
   }
 
   let page

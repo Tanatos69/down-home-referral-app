@@ -13,7 +13,8 @@ try {
 const db = openDb(process.env.DB_FILE ?? fileURLToPath(new URL('./data.db', import.meta.url)))
 const port = process.env.PORT ?? 3001
 
-createApp(db).listen(port, (error) => {
+// PLACEMENTS_FILE moves where the dev placement tool saves (default shared/placements.json).
+createApp(db, { placementsFile: process.env.PLACEMENTS_FILE }).listen(port, (error) => {
   if (error) throw error
   console.log(`Server running at http://localhost:${port}/api/health`)
 })
