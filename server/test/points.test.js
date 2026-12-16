@@ -115,7 +115,9 @@ test('own order blooms are 1 per $10, rounded down, up to 20', () => {
   assert.equal(recordOrder(db, 1, 99.99).blooms, 9)
   assert.equal(recordOrder(db, 1, 200).blooms, 20)
   assert.equal(recordOrder(db, 1, 1000).blooms, 20)
-  assert.equal(getUser(db).blooms, 3 + 0 + 1 + 9 + 20 + 20)
+  // Some of it went on unlocking the Cottage spots; the ledger shows what the orders paid.
+  const paid = db.prepare("select coalesce(sum(amount), 0) as n from blooms_ledger where reason = 'order'").get().n
+  assert.equal(paid, 0 + 1 + 9 + 20 + 20)
 })
 
 test('an order too small to earn anything still gets an id, and can be returned', () => {
@@ -149,7 +151,7 @@ test("a friend's first $100 order at Cottage earns 300 points and 30 blooms", ()
   assert.equal(result.points, 300)
   assert.equal(result.blooms, 30)
   assert.equal(getUser(db).point_balance, 650)
-  assert.equal(getUser(db).blooms, 33)
+  assert.equal(getUser(db).blooms, 3 + 30 - 15) // 33 pays for the Cottage path (15)
 })
 
 test("a friend's later $100 order at Cottage earns 100 points and 5 blooms", () => {
@@ -182,12 +184,12 @@ test('a friend join earns 10 points and 5 blooms, up to 5 a calendar month', () 
     assert.deepEqual(recordFriendJoin(db, 1, { now }), { points: 10, blooms: 5 }, `join ${i}`)
   }
   assert.equal(getUser(db).point_balance, 350 + 50)
-  assert.equal(getUser(db).blooms, 3 + 25)
+  assert.equal(getUser(db).blooms, 3 + 25 - 15) // the 3rd join reaches 18 and pays for the Cottage path (15)
 
   // The 6th gives nothing and leaves no ledger row (so it never counts toward the limit).
   assert.deepEqual(recordFriendJoin(db, 1, { now }), { points: 0, blooms: 0 })
   assert.equal(getUser(db).point_balance, 400)
-  assert.equal(getUser(db).blooms, 28)
+  assert.equal(getUser(db).blooms, 13)
   assert.equal(db.prepare("select count(*) as n from points_ledger where kind = 'friend_join'").get().n, 5)
 })
 
@@ -285,10 +287,11 @@ test('a return may take the point balance below zero, but total earned stops at 
 
 test('returning a friend order takes off its points and blooms', () => {
   const db = openDb(':memory:')
-  const order = recordOrder(db, 1, 100, { friend: 'first' }) // +300 points, +30 blooms
-  assert.deepEqual(returnOrder(db, 1, order.orderId), { points: -300, blooms: -30 })
+  const order = recordOrder(db, 1, 100, { friend: 'first' }) // +300 points, +30 blooms: 33, the Cottage path costs 15
+  assert.deepEqual(returnOrder(db, 1, order.orderId), { points: -300, blooms: -18 }) // only 18 are left to take off
   assert.equal(getUser(db).point_balance, 350)
-  assert.equal(getUser(db).blooms, 3)
+  assert.equal(getUser(db).blooms, 0)
+  assert.equal(db.prepare('select count(*) as n from unlocked_spots').get().n, 1) // the spot stays
 })
 
 test('an order can only be returned once, and only if it exists', () => {
@@ -414,16 +417,59 @@ test('orders, friend joins and returns are logged as events', () => {
   recordFriendJoin(db, 1)
   returnOrder(db, 1, order.orderId)
 
-  assert.deepEqual(eventNames(db), ['order', 'friend_order', 'friend_join', 'order_return'])
+  // The friend's first order pays 30 blooms, which unlock the two Cottage spots (the unlock
+  // events come before the order's own event, which is written last).
+  assert.deepEqual(eventNames(db), [
+    'order',
+    'spot_unlock',
+    'spot_unlock',
+    'friend_order',
+    'friend_join',
+    'order_return',
+  ])
   const first = db.prepare("select data from events where name = 'order'").get()
   assert.deepEqual(JSON.parse(first.data), { orderId: order.orderId, dollars: 100, points: 200, blooms: 10 })
 })
 
-test('a failed operation leaves no partial writes and no event', () => {
+test('a rejected operation writes nothing and logs no event', () => {
   const db = openDb(':memory:')
   const before = db.prepare('select count(*) as n from points_ledger').get().n
   assert.throws(() => returnOrder(db, 1, 'no-such-order'))
   assert.throws(() => recordOrder(db, 1, -1))
   assert.equal(db.prepare('select count(*) as n from points_ledger').get().n, before)
   assert.deepEqual(eventNames(db), [])
+})
+
+// Makes every insert into `table` fail, as a disk error would.
+function failInsertsInto(db, table) {
+  db.exec(`create trigger fail_${table} before insert on ${table} begin select raise(abort, 'disk full'); end`)
+}
+
+// Everything the operations below write to, so a test can show none of it changed.
+function snapshot(db) {
+  const count = (table) => db.prepare(`select count(*) as n from ${table}`).get().n
+  return {
+    user: { ...getUser(db) },
+    points: count('points_ledger'),
+    blooms: count('blooms_ledger'),
+    events: count('events'),
+  }
+}
+
+test('a failure after some writes rolls the whole operation back', () => {
+  for (const [name, run] of [
+    ['recordOrder', (db) => recordOrder(db, 1, 100)],
+    ['recordFriendJoin', (db) => recordFriendJoin(db, 1)],
+    ['returnOrder', (db, order) => returnOrder(db, 1, order.orderId)],
+  ]) {
+    const db = openDb(':memory:')
+    const order = recordOrder(db, 1, 100)
+    const before = snapshot(db)
+    // The blooms ledger is written after the points ledger and the balances.
+    failInsertsInto(db, 'blooms_ledger')
+
+    assert.throws(() => run(db, order), /disk full/, name)
+    assert.deepEqual(snapshot(db), before, name)
+    assert.equal(db.isTransaction, false, name)
+  }
 })

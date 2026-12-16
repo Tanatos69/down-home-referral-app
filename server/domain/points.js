@@ -8,10 +8,12 @@
 import { randomUUID } from 'node:crypto'
 import { BLOOM_RULES, FRIEND_JOINS_PER_MONTH, POINTS_RULES } from '../../shared/game.config.js'
 import { transaction } from '../db/index.js'
+import { creditBlooms, debitBlooms } from './blooms.js'
 import { gameDay } from './clock.js'
 import { GameError } from './errors.js'
 import { logEvent } from './events.js'
 import { boostFor } from './house.js'
+import { getUser } from './user.js'
 
 const CENTS = 100
 
@@ -31,12 +33,6 @@ const ORDER_RULES = new Map([
 ])
 
 const HOLD_KIND = 'ai_hold'
-
-function getUser(db, userId) {
-  const user = db.prepare('select * from users where id = ?').get(userId)
-  if (!user) throw new GameError('Member not found', 404)
-  return user
-}
 
 // Whole cents, so the points math is exact (floor(3 x 5.6 x 1.25) must be 21, not 20).
 function toCents(dollars) {
@@ -59,19 +55,6 @@ function creditPoints(db, userId, kind, amount, ref, day = null) {
     amount,
     userId,
   )
-}
-
-// The one place blooms change here. The balance never goes below 0: the ledger gets the
-// change that was actually applied, which is returned. (Task 2.2 moves this to
-// domain/blooms.js, where gaining blooms can also unlock spots.)
-function addBlooms(db, userId, amount, reason, ref) {
-  const { blooms } = getUser(db, userId)
-  const applied = Math.max(0, blooms + amount) - blooms
-  if (applied !== 0) {
-    db.prepare('insert into blooms_ledger (user_id, amount, reason, ref) values (?, ?, ?, ?)').run(userId, applied, reason, ref)
-    db.prepare('update users set blooms = blooms + ? where id = ?').run(applied, userId)
-  }
-  return applied
 }
 
 // Points that can be spent now: the balance minus everything held for running jobs.
@@ -100,8 +83,10 @@ export function recordOrder(db, userId, dollars, { friend = false } = {}) {
     const blooms = rules.blooms(cents)
     const orderId = randomUUID()
 
+    // Points first: they can raise the house, and creditBlooms then unlocks the spots
+    // of the new house too, even when this order pays 0 blooms.
     creditPoints(db, userId, rules.kind, points, orderId)
-    addBlooms(db, userId, blooms, rules.kind, orderId)
+    creditBlooms(db, userId, blooms, rules.kind, orderId)
     logEvent(db, userId, rules.kind, { orderId, dollars, points, blooms, ...(friend && { friend }) })
     return { orderId, points, blooms }
   })
@@ -125,7 +110,7 @@ export function recordFriendJoin(db, userId, { now = new Date() } = {}) {
 
     if (!capped) {
       creditPoints(db, userId, 'friend_join', points, null, day)
-      addBlooms(db, userId, blooms, 'friend_join', day)
+      creditBlooms(db, userId, blooms, 'friend_join', day)
     }
     logEvent(db, userId, 'friend_join', { points, blooms, capped })
     return { points, blooms }
@@ -161,7 +146,7 @@ export function returnOrder(db, userId, orderId) {
       points,
       userId,
     )
-    const blooms = addBlooms(db, userId, 0 - credited, 'return', orderId)
+    const blooms = debitBlooms(db, userId, credited, 'return', orderId)
 
     logEvent(db, userId, 'order_return', { orderId, points, blooms })
     return { points, blooms }

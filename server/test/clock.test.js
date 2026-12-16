@@ -1,7 +1,8 @@
 // Tests for the game day (server/domain/clock.js): GAME_TZ plus the member's day_offset.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { gameDay } from '../domain/clock.js'
+import { openDb } from '../db/index.js'
+import { gameDay, skipDay } from '../domain/clock.js'
 
 // Runs `fn` with GAME_TZ set (or unset when undefined), then puts it back.
 function withTimeZone(t, value) {
@@ -48,4 +49,18 @@ test('the game day uses the current time when none is given', (t) => {
   withTimeZone(t, undefined)
   t.mock.timers.enable({ apis: ['Date'], now: noon })
   assert.equal(gameDay({ day_offset: 0 }), '2026-12-16')
+})
+
+test('skipDay moves the member one game day forward and reports it', (t) => {
+  withTimeZone(t, undefined)
+  t.mock.timers.enable({ apis: ['Date'], now: noon })
+  const db = openDb(':memory:')
+
+  assert.deepEqual(skipDay(db, 1), { dayOffset: 1, gameDay: '2026-12-17' })
+  assert.deepEqual(skipDay(db, 1), { dayOffset: 2, gameDay: '2026-12-18' })
+  assert.equal(db.prepare('select day_offset from users where id = 1').get().day_offset, 2)
+})
+
+test('skipDay for an unknown member is a 404', () => {
+  assert.throws(() => skipDay(openDb(':memory:'), 99), { status: 404 })
 })

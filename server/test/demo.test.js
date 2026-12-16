@@ -93,6 +93,10 @@ test('the demo routes answer 400 for bad input and 404 or 409 for orders that ca
   assert.equal((await post(base, 'order', { dollars: -5 })).status, 400)
   assert.equal((await post(base, 'order', { dollars: '100' })).status, 400)
   assert.equal((await post(base, 'friend-order', { first: true })).status, 400)
+  // `first` is a boolean, or left out.
+  for (const first of ['yes', 'true', 1, 0, null, [], {}]) {
+    assert.equal((await post(base, 'friend-order', { dollars: 100, first })).status, 400, JSON.stringify(first))
+  }
   assert.equal((await post(base, 'return', {})).status, 400)
   assert.equal((await post(base, 'return', { orderId: 42 })).status, 400)
   // No JSON body at all.
@@ -113,7 +117,7 @@ test('the demo routes answer 400 for bad input and 404 or 409 for orders that ca
 // One row in every per-user table, so a reset has something to remove from each.
 function fillEveryTable(db) {
   db.exec(`
-    insert into unlocked_spots (user_id, spot_id) values (1, 'cottage-path');
+    insert or ignore into unlocked_spots (user_id, spot_id) values (1, 'cottage-path'); -- the orders above may have unlocked it
     insert into equipped (user_id, spot_id, design_ref) values (1, 'cottage-path', 'cottage-path-1');
     insert into owned_designs (user_id, design_ref, spot_id, source) values (1, 'cottage-path-1', 'cottage-path', 'design');
     insert into ai_designs (ulid, public_id, owner_id, spot_id, sha256, files, params)
