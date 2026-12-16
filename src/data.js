@@ -53,8 +53,6 @@ export const TIERS = [
   },
 ]
 
-export const GARDEN = 'Garden'
-
 // Mock account. 2,000 points is the figure the template shows.
 export const STARTING_AVAILABLE_POINTS = 2000
 
@@ -71,40 +69,3 @@ export const SAMPLE_ACTIVITY = {
     { icon: 'calendar', label: 'Date & Time', value: 'Jun 18, 2024 . 2:32 PM' },
   ],
 }
-
-// Placeholder shop items. Emoji stand in for art until the design team delivers real assets.
-export const CATEGORIES = [
-  { id: 'furniture', label: 'Furniture', zone: 'floor' },
-  { id: 'decor', label: 'Decor', zone: 'wall' },
-  { id: 'tools', label: 'Small tools', zone: 'surface' },
-  { id: 'outdoor', label: 'Outdoor', zone: 'garden' },
-]
-
-export const ITEMS = [
-  { id: 'armchair', name: 'Armchair', icon: '🛋️', price: 120, category: 'furniture' },
-  { id: 'bed', name: 'Bed', icon: '🛏️', price: 200, category: 'furniture' },
-  { id: 'chair', name: 'Chair', icon: '🪑', price: 60, category: 'furniture' },
-  { id: 'books', name: 'Bookshelf', icon: '📚', price: 90, category: 'furniture' },
-  { id: 'rug', name: 'Rug', icon: '🧶', price: 70, category: 'furniture' },
-
-  { id: 'painting', name: 'Painting', icon: '🖼️', price: 50, category: 'decor' },
-  { id: 'plant', name: 'Plant', icon: '🪴', price: 40, category: 'decor' },
-  { id: 'mirror', name: 'Mirror', icon: '🪞', price: 60, category: 'decor' },
-  { id: 'clock', name: 'Wall clock', icon: '🕰️', price: 45, category: 'decor' },
-  { id: 'flowers', name: 'Flowers', icon: '💐', price: 35, category: 'decor' },
-
-  { id: 'lamp', name: 'Lamp', icon: '💡', price: 30, category: 'tools' },
-  { id: 'kettle', name: 'Kettle', icon: '☕', price: 25, category: 'tools' },
-  { id: 'toolbox', name: 'Toolbox', icon: '🧰', price: 40, category: 'tools' },
-  { id: 'radio', name: 'Radio', icon: '📻', price: 55, category: 'tools' },
-
-  { id: 'tree', name: 'Tree', icon: '🌳', price: 80, category: 'outdoor' },
-  { id: 'mailbox', name: 'Mailbox', icon: '📮', price: 30, category: 'outdoor' },
-  { id: 'birdhouse', name: 'Birdhouse', icon: '🐦', price: 35, category: 'outdoor' },
-  { id: 'lantern', name: 'Lantern', icon: '🏮', price: 45, category: 'outdoor' },
-  { id: 'bench', name: 'Garden bench', icon: '🪵', price: 65, category: 'outdoor' },
-]
-
-export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]))
-export const SLOTS_PER_ZONE = 4
-export const STARTING_ROOM_POINTS = 500

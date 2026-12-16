@@ -1,13 +1,16 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import './App.css'
-import { SAMPLE_ACTIVITY, STARTING_AVAILABLE_POINTS, STARTING_ROOM_POINTS, TIERS } from './data'
+import { SAMPLE_ACTIVITY, STARTING_AVAILABLE_POINTS, TIERS } from './data'
 import { HOME, TITLES, href, useRoute } from './route'
 import AppShell from './components/AppShell'
 import HousePanel from './components/HousePanel'
 import HouseRewardModal from './components/HouseRewardModal'
-import DecorateSection from './components/DecorateSection'
 import ActivityDetail from './pages/ActivityDetail'
 import Placeholder from './pages/Placeholder'
+
+// The yard game is its own chunk, loaded only when the feature flag is on.
+const ExteriorGame = lazy(() => import('./game/ExteriorGame'))
+const SHOW_YARD = import.meta.env.VITE_FEATURE_YARD === '1'
 
 // How many rooms of each house are unlocked, given the total rooms unlocked so far.
 // A house unlocks together with its first room.
@@ -28,10 +31,7 @@ function App() {
   // Mock account state. Nothing is saved; a page reload starts over.
   const [progress, setProgress] = useState(1)
   const [tierIndex, setTierIndex] = useState(0)
-  const [availablePoints, setAvailablePoints] = useState(STARTING_AVAILABLE_POINTS)
-  const [roomPoints, setRoomPoints] = useState(STARTING_ROOM_POINTS)
-  const [owned, setOwned] = useState([])
-  const [placements, setPlacements] = useState({})
+  const [availablePoints] = useState(STARTING_AVAILABLE_POINTS)
   const [showReward, setShowReward] = useState(false)
 
   const unlockedPerTier = useMemo(() => tierProgress(progress), [progress])
@@ -50,12 +50,6 @@ function App() {
     setProgress(next)
     // Finishing a house opens its House Reward popup.
     if (TIERS.some((t, i) => before[i] < t.rooms.length && after[i] === t.rooms.length)) setShowReward(true)
-  }
-
-  // Redeeming points for discounts or merchandise also gives the same amount of room points.
-  function redeem(amount) {
-    setAvailablePoints((p) => p - amount)
-    setRoomPoints((p) => p + amount)
   }
 
   let page
@@ -85,22 +79,13 @@ function App() {
           <button onClick={() => setProgress((p) => Math.max(1, p - 1))} disabled={progress <= 1}>
             Lock last room
           </button>
-          <button onClick={() => redeem(100)} disabled={availablePoints < 100}>
-            Redeem 100 pts
-          </button>
         </div>
 
-        <DecorateSection
-          tier={tier}
-          unlockedRooms={unlockedRooms}
-          tierUnlocked={tierUnlocked}
-          roomPoints={roomPoints}
-          setRoomPoints={setRoomPoints}
-          owned={owned}
-          setOwned={setOwned}
-          placements={placements}
-          setPlacements={setPlacements}
-        />
+        {SHOW_YARD && (
+          <Suspense fallback={null}>
+            <ExteriorGame />
+          </Suspense>
+        )}
       </>
     )
   } else if (route === '/rewards/activity') {
