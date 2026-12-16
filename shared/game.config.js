@@ -1,5 +1,6 @@
 // Every tunable number of the exterior game lives in this file (and ai.config.js).
-// Sections are added task by task: houses, boosts, the seed user, scenes and spots so far.
+// Sections are added task by task: houses, boosts, the seed user, points and bloom rules,
+// scenes and spots so far.
 
 // Houses in order. A member lives in the highest house whose `threshold`
 // (Total Points Earned) they have reached. `boost` multiplies points earned.
@@ -20,6 +21,31 @@ export const SEED_USER = {
   pointBalance: 350,
   blooms: 3,
 }
+
+// Points (rules page). An order counts for at most `orderCapDollars`. `perDollar` is
+// points per dollar before the house boost: your own orders, a friend's first order and
+// a friend's later orders. A friend who joins with your link is worth `friendJoin` points.
+export const POINTS_RULES = {
+  orderCapDollars: 200,
+  perDollar: { own: 2, friendFirst: 3, friendLater: 1 },
+  friendJoin: 10,
+}
+
+// Blooms (meter). Your own order: 1 bloom per `dollarsPerBloom`, at most `ownOrderMax`.
+// The friend amounts are flat and do not depend on the order size.
+export const BLOOM_RULES = {
+  dollarsPerBloom: 10,
+  ownOrderMax: 20,
+  friendJoin: 5,
+  friendFirstOrder: 30,
+  friendLaterOrder: 5,
+}
+
+// Friend joins that pay out in one calendar month (game month, see server/domain/clock.js).
+export const FRIEND_JOINS_PER_MONTH = 5
+
+// Time zone of the game day when the GAME_TZ environment variable is not set.
+export const DEFAULT_GAME_TZ = 'America/New_York'
 
 // Cost in blooms of "another design" for a house (the 2nd, 3rd... design in
 // a spot's gallery). Keyed by house id.

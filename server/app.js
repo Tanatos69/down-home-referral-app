@@ -1,4 +1,5 @@
 import express from 'express'
+import { demoRouter } from './routes/demo.js'
 import { devRouter } from './routes/dev.js'
 import { meRouter } from './routes/me.js'
 
@@ -12,6 +13,7 @@ export function createApp(db, { placementsFile } = {}) {
     res.json({ server: 'ok', database: 'ok', sqlite: row.version })
   })
   app.use('/api', meRouter(db))
+  app.use('/api', demoRouter(db))
   app.use('/api', devRouter({ placementsFile }))
 
   return app

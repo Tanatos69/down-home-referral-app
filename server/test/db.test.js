@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../app.js'
-import { openDb } from '../db/index.js'
+import { PER_USER_TABLES, openDb, transaction } from '../db/index.js'
+import { recordOrder } from '../domain/points.js'
 
 const TABLES = [
   'users',
@@ -54,14 +55,85 @@ test('openDb seeds the mock user', () => {
   assert.equal(user.blooms, 3)
 })
 
-test('opening an existing database file does not seed a second user', (t) => {
+test('openDb gives the seeded member opening ledger rows that add up to the balances', () => {
+  const db = openDb(':memory:')
+  assert.deepEqual(db.prepare('select kind, amount, hold_state from points_ledger').all().map((r) => ({ ...r })), [
+    { kind: 'opening', amount: 350, hold_state: null },
+  ])
+  assert.deepEqual(db.prepare('select reason, amount from blooms_ledger').all().map((r) => ({ ...r })), [
+    { reason: 'opening', amount: 3 },
+  ])
+})
+
+test('reopening a database file keeps the balances and does not seed again', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'referral-db-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'test.db')
 
-  openDb(file).close()
-  const db = openDb(file)
-  assert.equal(db.prepare('select count(*) as n from users').get().n, 1)
+  const first = openDb(file)
+  recordOrder(first, 1, 100) // 350 -> 550 points, 3 -> 13 blooms
+  first.close()
+
+  const second = openDb(file)
+  t.after(() => second.close())
+  assert.equal(second.prepare('select count(*) as n from users').get().n, 1)
+  const user = second.prepare('select point_balance, total_earned, blooms from users where id = 1').get()
+  assert.deepEqual({ ...user }, { point_balance: 550, total_earned: 550, blooms: 13 })
+  assert.equal(second.prepare("select count(*) as n from points_ledger where kind = 'opening'").get().n, 1)
+  assert.equal(second.prepare("select count(*) as n from blooms_ledger where reason = 'opening'").get().n, 1)
+})
+
+test('users cannot hold negative blooms or negative total earned, but the point balance can go below 0', () => {
+  const db = openDb(':memory:')
+  assert.throws(() => db.exec('update users set blooms = -1'), /CHECK constraint failed/)
+  assert.throws(() => db.exec('update users set total_earned = -1'), /CHECK constraint failed/)
+  db.exec('update users set point_balance = -50')
+  assert.equal(db.prepare('select point_balance from users').get().point_balance, -50)
+})
+
+test('PER_USER_TABLES names every table except users, children before parents', () => {
+  const db = openDb(':memory:')
+  const names = db
+    .prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != 'users'")
+    .all()
+    .map((row) => row.name)
+  assert.deepEqual(PER_USER_TABLES.map(([table]) => table).sort(), names.sort())
+  // A table must be listed before the tables it points to (ai_jobs -> ai_designs, points_ledger).
+  const order = PER_USER_TABLES.map(([table]) => table)
+  assert.ok(order.indexOf('ai_jobs') < order.indexOf('ai_designs'))
+  assert.ok(order.indexOf('ai_jobs') < order.indexOf('points_ledger'))
+})
+
+test('transaction commits when the function returns and rolls back when it throws', () => {
+  const db = openDb(':memory:')
+  const setBlooms = (n) => db.prepare('update users set blooms = ? where id = 1').run(n)
+  const blooms = () => db.prepare('select blooms from users where id = 1').get().blooms
+
+  assert.equal(transaction(db, () => (setBlooms(7), 'done')), 'done')
+  assert.equal(blooms(), 7)
+
+  assert.throws(
+    () =>
+      transaction(db, () => {
+        setBlooms(99)
+        throw new Error('boom')
+      }),
+    /boom/,
+  )
+  assert.equal(blooms(), 7)
+  assert.equal(db.isTransaction, false)
+})
+
+test('transaction joins one that is already open, so the outer one decides', () => {
+  const db = openDb(':memory:')
+  const blooms = () => db.prepare('select blooms from users where id = 1').get().blooms
+  assert.throws(() =>
+    transaction(db, () => {
+      transaction(db, () => db.prepare('update users set blooms = 50 where id = 1').run())
+      throw new Error('outer fails')
+    }),
+  )
+  assert.equal(blooms(), 3)
 })
 
 test('GET /api/me returns the seeded member in the Cottage', async (t) => {
@@ -75,6 +147,7 @@ test('GET /api/me returns the seeded member in the Cottage', async (t) => {
     firstName: 'Frank',
     referralCode: 'FRANK-DH',
     pointBalance: 350,
+    availablePoints: 350,
     totalEarned: 350,
     blooms: 3,
     house: 'cottage',
@@ -114,6 +187,17 @@ test('GET /api/me reports xp as the sum of the xp ledger', async (t) => {
 
   const me = await (await fetch(`${base}/api/me`)).json()
   assert.equal(me.xp, 50)
+})
+
+test('GET /api/me reports availablePoints as the balance minus active holds', async (t) => {
+  const db = openDb(':memory:')
+  const base = await listen(t, db)
+  db.prepare("insert into points_ledger (user_id, kind, amount, hold_state, ref) values (1, 'ai_hold', 100, 'active', 'job-1')").run()
+  db.prepare("insert into points_ledger (user_id, kind, amount, hold_state, ref) values (1, 'ai_hold', 60, 'released', 'job-2')").run()
+
+  const me = await (await fetch(`${base}/api/me`)).json()
+  assert.equal(me.pointBalance, 350)
+  assert.equal(me.availablePoints, 250)
 })
 
 test('GET /api/health still works', async (t) => {

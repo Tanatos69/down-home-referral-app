@@ -1,17 +1,21 @@
 -- The whole game state. The server is authoritative: the client only sends intents.
 -- Applied on every start, so every statement is idempotent (create ... if not exists).
+-- This POC has no migrations: "create table if not exists" never changes a table that
+-- already exists. After editing a table here, delete server/data.db; the next start
+-- recreates it (and re-seeds the mock member).
 -- Times are UTC text from sqlite's datetime('now'). "Game days" (YYYY-MM-DD, GAME_TZ plus
 -- the user's day_offset) are stored as plain text next to the rows they gate.
 
 -- One mock member for now. point_balance, total_earned and blooms are the
--- running balances; the ledgers below record every change.
+-- running balances; the ledgers below record every change. point_balance may go
+-- negative (a return after the points were spent); blooms and total_earned may not.
 create table if not exists users (
   id            integer primary key,
   first_name    text    not null,
   referral_code text    not null unique,
   point_balance integer not null default 0,
-  total_earned  integer not null default 0,
-  blooms        integer not null default 0,
+  total_earned  integer not null default 0 check (total_earned >= 0),
+  blooms        integer not null default 0 check (blooms >= 0),
   day_offset    integer not null default 0, -- demo "skip a day"
   last_visit    text,                       -- game day of the last yard visit
   created_at    text    not null default (datetime('now'))
@@ -19,6 +23,7 @@ create table if not exists users (
 
 -- Point changes and AI holds. A hold is a row with hold_state 'active' that is
 -- later 'charged' or 'released'. Available balance = point_balance - active holds.
+-- point_balance = sum of the rows with no hold_state - sum of the 'charged' holds.
 create table if not exists points_ledger (
   id         integer primary key,
   user_id    integer not null references users (id),
@@ -26,9 +31,12 @@ create table if not exists points_ledger (
   amount     integer not null,  -- signed for normal rows, positive size of the hold for holds
   hold_state text check (hold_state in ('active', 'charged', 'released')),
   ref        text,              -- order id, job id, ...
+  game_day   text,              -- friend_join rows: the game day (the monthly limit counts them)
   created_at text    not null default (datetime('now'))
 );
 
+-- blooms = sum of amount. A change is written as what was actually applied: a return
+-- that would take blooms below 0 records only the part that was there.
 create table if not exists blooms_ledger (
   id         integer primary key,
   user_id    integer not null references users (id),
