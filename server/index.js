@@ -1,15 +1,19 @@
-import express from 'express'
-import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import { createApp } from './app.js'
+import { openDb } from './db/index.js'
 
-// The database is a single file, created next to this script on first run
-const db = new DatabaseSync(fileURLToPath(new URL('./data.db', import.meta.url)))
+// Optional secrets and settings live in referral-app/.env (gitignored). Variables
+// already in the environment win. Imported modules must read process.env lazily
+// (inside functions), because imports run before this line.
+try {
+  process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)))
+} catch {}
 
-const app = express()
+// The database is a single file next to this script unless DB_FILE says otherwise
+const db = openDb(process.env.DB_FILE ?? fileURLToPath(new URL('./data.db', import.meta.url)))
+const port = process.env.PORT ?? 3001
 
-app.get('/api/health', (req, res) => {
-  const row = db.prepare('select sqlite_version() as version').get()
-  res.json({ server: 'ok', database: 'ok', sqlite: row.version })
+createApp(db).listen(port, (error) => {
+  if (error) throw error
+  console.log(`Server running at http://localhost:${port}/api/health`)
 })
-
-app.listen(3001, () => console.log('Server running at http://localhost:3001/api/health'))
