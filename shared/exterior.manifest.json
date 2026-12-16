@@ -1,0 +1,823 @@
+{
+  "scenes": [
+    {
+      "id": "cottage",
+      "house": "cottage",
+      "base": {
+        "avif": "/exterior/cottage/cottage/base.avif",
+        "webp": "/exterior/cottage/cottage/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "overview": {
+        "webp": "/exterior/cottage/cottage/overview.webp"
+      }
+    },
+    {
+      "id": "farmhouse",
+      "house": "farmhouse",
+      "base": {
+        "avif": "/exterior/farmhouse/farmhouse/base.avif",
+        "webp": "/exterior/farmhouse/farmhouse/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "overview": {
+        "webp": "/exterior/farmhouse/farmhouse/overview.webp"
+      }
+    },
+    {
+      "id": "manor-garden",
+      "house": "manor",
+      "base": {
+        "avif": "/exterior/manor/manor-garden/base.avif",
+        "webp": "/exterior/manor/manor-garden/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "overview": {
+        "webp": "/exterior/manor/manor-garden/overview.webp"
+      },
+      "example": {
+        "webp": "/exterior/manor/manor-garden/example.webp"
+      }
+    },
+    {
+      "id": "manor-space",
+      "house": "manor",
+      "base": {
+        "avif": "/exterior/manor/manor-space/base.avif",
+        "webp": "/exterior/manor/manor-space/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "example": {
+        "webp": "/exterior/manor/manor-space/example.webp"
+      }
+    },
+    {
+      "id": "estate-entrance",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-entrance/base.avif",
+        "webp": "/exterior/estate/estate-entrance/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "overview": {
+        "webp": "/exterior/estate/estate-entrance/overview.webp"
+      },
+      "example": {
+        "webp": "/exterior/estate/estate-entrance/example.webp"
+      }
+    },
+    {
+      "id": "estate-lawn",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-lawn/base.avif",
+        "webp": "/exterior/estate/estate-lawn/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "example": {
+        "webp": "/exterior/estate/estate-lawn/example.webp"
+      }
+    },
+    {
+      "id": "estate-court",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-court/base.avif",
+        "webp": "/exterior/estate/estate-court/base.webp",
+        "w": 1536,
+        "h": 1024
+      }
+    },
+    {
+      "id": "estate-dining",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-dining/base.avif",
+        "webp": "/exterior/estate/estate-dining/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "example": {
+        "webp": "/exterior/estate/estate-dining/example.webp"
+      }
+    },
+    {
+      "id": "estate-pool",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-pool/base.avif",
+        "webp": "/exterior/estate/estate-pool/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "example": {
+        "webp": "/exterior/estate/estate-pool/example.webp"
+      }
+    },
+    {
+      "id": "estate-lake",
+      "house": "estate",
+      "base": {
+        "avif": "/exterior/estate/estate-lake/base.avif",
+        "webp": "/exterior/estate/estate-lake/base.webp",
+        "w": 1536,
+        "h": 1024
+      },
+      "example": {
+        "webp": "/exterior/estate/estate-lake/example.webp"
+      }
+    }
+  ],
+  "options": [
+    {
+      "id": "cottage-path-1",
+      "spotId": "cottage-path",
+      "name": "Stepping stones",
+      "mode": "layer",
+      "crop": {
+        "x": 650,
+        "y": 734,
+        "w": 238,
+        "h": 256
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-path-1-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-path-1-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-path-1-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-path-1-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-path-1-thumb.webp"
+      }
+    },
+    {
+      "id": "cottage-path-2",
+      "spotId": "cottage-path",
+      "name": "Gravel",
+      "mode": "layer",
+      "crop": {
+        "x": 630,
+        "y": 719,
+        "w": 275,
+        "h": 285
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-path-2-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-path-2-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-path-2-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-path-2-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-path-2-thumb.webp"
+      }
+    },
+    {
+      "id": "cottage-path-3",
+      "spotId": "cottage-path",
+      "name": "Brick",
+      "mode": "layer",
+      "crop": {
+        "x": 629,
+        "y": 733,
+        "w": 275,
+        "h": 260
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-path-3-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-path-3-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-path-3-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-path-3-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-path-3-thumb.webp"
+      }
+    },
+    {
+      "id": "cottage-flowers-1",
+      "spotId": "cottage-flowers",
+      "name": "Pink & lavender",
+      "mode": "layer",
+      "crop": {
+        "x": 89,
+        "y": 539,
+        "w": 1344,
+        "h": 320
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-flowers-1-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-flowers-1-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-flowers-1-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-flowers-1-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-flowers-1-thumb.webp"
+      }
+    },
+    {
+      "id": "cottage-flowers-2",
+      "spotId": "cottage-flowers",
+      "name": "Marigold",
+      "mode": "layer",
+      "crop": {
+        "x": 59,
+        "y": 561,
+        "w": 1409,
+        "h": 312
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-flowers-2-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-flowers-2-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-flowers-2-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-flowers-2-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-flowers-2-thumb.webp"
+      }
+    },
+    {
+      "id": "cottage-flowers-3",
+      "spotId": "cottage-flowers",
+      "name": "Blue & lavender",
+      "mode": "layer",
+      "crop": {
+        "x": 103,
+        "y": 555,
+        "w": 1329,
+        "h": 308
+      },
+      "files": {
+        "avif1024": "/exterior/cottage/cottage/cottage-flowers-3-1024.avif",
+        "avif1536": "/exterior/cottage/cottage/cottage-flowers-3-1536.avif",
+        "webp1024": "/exterior/cottage/cottage/cottage-flowers-3-1024.webp",
+        "webp1536": "/exterior/cottage/cottage/cottage-flowers-3-1536.webp",
+        "thumb": "/exterior/cottage/cottage/cottage-flowers-3-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-seating-1",
+      "spotId": "farmhouse-seating",
+      "name": "Picnic table",
+      "mode": "layer",
+      "crop": {
+        "x": 257,
+        "y": 625,
+        "w": 604,
+        "h": 321
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-1-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-1-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-1-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-1-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-seating-1-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-seating-2",
+      "spotId": "farmhouse-seating",
+      "name": "Porch swing",
+      "mode": "layer",
+      "crop": {
+        "x": 192,
+        "y": 537,
+        "w": 466,
+        "h": 346
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-2-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-2-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-2-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-2-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-seating-2-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-seating-3",
+      "spotId": "farmhouse-seating",
+      "name": "Wicker chairs",
+      "mode": "layer",
+      "crop": {
+        "x": 226,
+        "y": 624,
+        "w": 528,
+        "h": 234
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-3-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-3-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-seating-3-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-seating-3-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-seating-3-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-beds-1",
+      "spotId": "farmhouse-beds",
+      "name": "Vegetable beds",
+      "mode": "layer",
+      "crop": {
+        "x": 927,
+        "y": 638,
+        "w": 520,
+        "h": 308
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-1-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-1-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-1-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-1-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-beds-1-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-beds-2",
+      "spotId": "farmhouse-beds",
+      "name": "Herb planter",
+      "mode": "layer",
+      "crop": {
+        "x": 947,
+        "y": 619,
+        "w": 534,
+        "h": 312
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-2-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-2-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-2-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-2-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-beds-2-thumb.webp"
+      }
+    },
+    {
+      "id": "farmhouse-beds-3",
+      "spotId": "farmhouse-beds",
+      "name": "Flower beds",
+      "mode": "layer",
+      "crop": {
+        "x": 316,
+        "y": 257,
+        "w": 1092,
+        "h": 608
+      },
+      "files": {
+        "avif1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-3-1024.avif",
+        "avif1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-3-1536.avif",
+        "webp1024": "/exterior/farmhouse/farmhouse/farmhouse-beds-3-1024.webp",
+        "webp1536": "/exterior/farmhouse/farmhouse/farmhouse-beds-3-1536.webp",
+        "thumb": "/exterior/farmhouse/farmhouse/farmhouse-beds-3-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-garden-1",
+      "spotId": "manor-garden",
+      "name": "Rose parterre with arch",
+      "mode": "layer",
+      "crop": {
+        "x": 7,
+        "y": 154,
+        "w": 1525,
+        "h": 756
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-garden/manor-garden-1-1024.avif",
+        "avif1536": "/exterior/manor/manor-garden/manor-garden-1-1536.avif",
+        "webp1024": "/exterior/manor/manor-garden/manor-garden-1-1024.webp",
+        "webp1536": "/exterior/manor/manor-garden/manor-garden-1-1536.webp",
+        "thumb": "/exterior/manor/manor-garden/manor-garden-1-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-garden-2",
+      "spotId": "manor-garden",
+      "name": "Kitchen garden",
+      "mode": "layer",
+      "crop": {
+        "x": 16,
+        "y": 307,
+        "w": 1504,
+        "h": 598
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-garden/manor-garden-2-1024.avif",
+        "avif1536": "/exterior/manor/manor-garden/manor-garden-2-1536.avif",
+        "webp1024": "/exterior/manor/manor-garden/manor-garden-2-1024.webp",
+        "webp1536": "/exterior/manor/manor-garden/manor-garden-2-1536.webp",
+        "thumb": "/exterior/manor/manor-garden/manor-garden-2-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-garden-3",
+      "spotId": "manor-garden",
+      "name": "Hedge maze",
+      "mode": "layer",
+      "crop": {
+        "x": 46,
+        "y": 498,
+        "w": 1446,
+        "h": 404
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-garden/manor-garden-3-1024.avif",
+        "avif1536": "/exterior/manor/manor-garden/manor-garden-3-1536.avif",
+        "webp1024": "/exterior/manor/manor-garden/manor-garden-3-1024.webp",
+        "webp1536": "/exterior/manor/manor-garden/manor-garden-3-1536.webp",
+        "thumb": "/exterior/manor/manor-garden/manor-garden-3-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-patio-1",
+      "spotId": "manor-patio",
+      "name": "Loungers & hot tub",
+      "mode": "layer",
+      "crop": {
+        "x": 158,
+        "y": 432,
+        "w": 1259,
+        "h": 366
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-space/manor-patio-1-1024.avif",
+        "avif1536": "/exterior/manor/manor-space/manor-patio-1-1536.avif",
+        "webp1024": "/exterior/manor/manor-space/manor-patio-1-1024.webp",
+        "webp1536": "/exterior/manor/manor-space/manor-patio-1-1536.webp",
+        "thumb": "/exterior/manor/manor-space/manor-patio-1-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-patio-2",
+      "spotId": "manor-patio",
+      "name": "Dining set",
+      "mode": "layer",
+      "crop": {
+        "x": 272,
+        "y": 269,
+        "w": 992,
+        "h": 609
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-space/manor-patio-2-1024.avif",
+        "avif1536": "/exterior/manor/manor-space/manor-patio-2-1536.avif",
+        "webp1024": "/exterior/manor/manor-space/manor-patio-2-1024.webp",
+        "webp1536": "/exterior/manor/manor-space/manor-patio-2-1536.webp",
+        "thumb": "/exterior/manor/manor-space/manor-patio-2-thumb.webp"
+      }
+    },
+    {
+      "id": "manor-patio-3",
+      "spotId": "manor-patio",
+      "name": "Sofa & fire pit",
+      "mode": "layer",
+      "crop": {
+        "x": 166,
+        "y": 411,
+        "w": 1203,
+        "h": 450
+      },
+      "files": {
+        "avif1024": "/exterior/manor/manor-space/manor-patio-3-1024.avif",
+        "avif1536": "/exterior/manor/manor-space/manor-patio-3-1536.avif",
+        "webp1024": "/exterior/manor/manor-space/manor-patio-3-1024.webp",
+        "webp1536": "/exterior/manor/manor-space/manor-patio-3-1536.webp",
+        "thumb": "/exterior/manor/manor-space/manor-patio-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-entrance-1",
+      "spotId": "estate-entrance",
+      "name": "Tiered fountain",
+      "mode": "layer",
+      "crop": {
+        "x": 81,
+        "y": 28,
+        "w": 1374,
+        "h": 963
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-entrance/estate-entrance-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-entrance/estate-entrance-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-entrance/estate-entrance-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-entrance/estate-entrance-1-1536.webp",
+        "thumb": "/exterior/estate/estate-entrance/estate-entrance-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-entrance-2",
+      "spotId": "estate-entrance",
+      "name": "Low fountain",
+      "mode": "layer",
+      "crop": {
+        "x": 128,
+        "y": 387,
+        "w": 1269,
+        "h": 379
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-entrance/estate-entrance-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-entrance/estate-entrance-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-entrance/estate-entrance-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-entrance/estate-entrance-2-1536.webp",
+        "thumb": "/exterior/estate/estate-entrance/estate-entrance-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-entrance-3",
+      "spotId": "estate-entrance",
+      "name": "Heron statue",
+      "mode": "layer",
+      "crop": {
+        "x": 465,
+        "y": 36,
+        "w": 573,
+        "h": 957
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-entrance/estate-entrance-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-entrance/estate-entrance-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-entrance/estate-entrance-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-entrance/estate-entrance-3-1536.webp",
+        "thumb": "/exterior/estate/estate-entrance/estate-entrance-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lawn-1",
+      "spotId": "estate-lawn",
+      "name": "Croquet",
+      "mode": "layer",
+      "crop": {
+        "x": 68,
+        "y": 424,
+        "w": 1400,
+        "h": 361
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lawn/estate-lawn-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-lawn/estate-lawn-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-lawn/estate-lawn-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-lawn/estate-lawn-1-1536.webp",
+        "thumb": "/exterior/estate/estate-lawn/estate-lawn-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lawn-2",
+      "spotId": "estate-lawn",
+      "name": "Path & bench",
+      "mode": "layer",
+      "crop": {
+        "x": 407,
+        "y": 440,
+        "w": 973,
+        "h": 455
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lawn/estate-lawn-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-lawn/estate-lawn-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-lawn/estate-lawn-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-lawn/estate-lawn-2-1536.webp",
+        "thumb": "/exterior/estate/estate-lawn/estate-lawn-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lawn-3",
+      "spotId": "estate-lawn",
+      "name": "Picnic",
+      "mode": "layer",
+      "crop": {
+        "x": 251,
+        "y": 471,
+        "w": 1026,
+        "h": 408
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lawn/estate-lawn-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-lawn/estate-lawn-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-lawn/estate-lawn-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-lawn/estate-lawn-3-1536.webp",
+        "thumb": "/exterior/estate/estate-lawn/estate-lawn-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-court-1",
+      "spotId": "estate-court",
+      "name": "Tennis",
+      "mode": "swap",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1536,
+        "h": 1024
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-court/estate-court-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-court/estate-court-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-court/estate-court-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-court/estate-court-1-1536.webp",
+        "thumb": "/exterior/estate/estate-court/estate-court-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-court-2",
+      "spotId": "estate-court",
+      "name": "Basketball",
+      "mode": "swap",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1536,
+        "h": 1024
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-court/estate-court-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-court/estate-court-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-court/estate-court-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-court/estate-court-2-1536.webp",
+        "thumb": "/exterior/estate/estate-court/estate-court-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-court-3",
+      "spotId": "estate-court",
+      "name": "Bocce",
+      "mode": "swap",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1536,
+        "h": 1024
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-court/estate-court-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-court/estate-court-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-court/estate-court-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-court/estate-court-3-1536.webp",
+        "thumb": "/exterior/estate/estate-court/estate-court-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-dining-1",
+      "spotId": "estate-dining",
+      "name": "Long table",
+      "mode": "layer",
+      "crop": {
+        "x": 271,
+        "y": 531,
+        "w": 985,
+        "h": 312
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-dining/estate-dining-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-dining/estate-dining-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-dining/estate-dining-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-dining/estate-dining-1-1536.webp",
+        "thumb": "/exterior/estate/estate-dining/estate-dining-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-dining-2",
+      "spotId": "estate-dining",
+      "name": "Giant chess",
+      "mode": "layer",
+      "crop": {
+        "x": 321,
+        "y": 539,
+        "w": 894,
+        "h": 354
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-dining/estate-dining-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-dining/estate-dining-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-dining/estate-dining-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-dining/estate-dining-2-1536.webp",
+        "thumb": "/exterior/estate/estate-dining/estate-dining-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-dining-3",
+      "spotId": "estate-dining",
+      "name": "Loungers",
+      "mode": "layer",
+      "crop": {
+        "x": 0,
+        "y": 41,
+        "w": 1536,
+        "h": 787
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-dining/estate-dining-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-dining/estate-dining-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-dining/estate-dining-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-dining/estate-dining-3-1536.webp",
+        "thumb": "/exterior/estate/estate-dining/estate-dining-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-pool-1",
+      "spotId": "estate-pool",
+      "name": "Umbrella & lounger set A",
+      "mode": "layer",
+      "crop": {
+        "x": 210,
+        "y": 349,
+        "w": 1188,
+        "h": 385
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-pool/estate-pool-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-pool/estate-pool-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-pool/estate-pool-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-pool/estate-pool-1-1536.webp",
+        "thumb": "/exterior/estate/estate-pool/estate-pool-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-pool-2",
+      "spotId": "estate-pool",
+      "name": "Umbrella & lounger set B",
+      "mode": "layer",
+      "crop": {
+        "x": 229,
+        "y": 352,
+        "w": 1170,
+        "h": 347
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-pool/estate-pool-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-pool/estate-pool-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-pool/estate-pool-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-pool/estate-pool-2-1536.webp",
+        "thumb": "/exterior/estate/estate-pool/estate-pool-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-pool-3",
+      "spotId": "estate-pool",
+      "name": "Umbrella & lounger set C",
+      "mode": "layer",
+      "crop": {
+        "x": 238,
+        "y": 354,
+        "w": 1146,
+        "h": 344
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-pool/estate-pool-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-pool/estate-pool-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-pool/estate-pool-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-pool/estate-pool-3-1536.webp",
+        "thumb": "/exterior/estate/estate-pool/estate-pool-3-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lake-1",
+      "spotId": "estate-lake",
+      "name": "Pergola & canoe",
+      "mode": "layer",
+      "crop": {
+        "x": 262,
+        "y": 195,
+        "w": 1164,
+        "h": 691
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lake/estate-lake-1-1024.avif",
+        "avif1536": "/exterior/estate/estate-lake/estate-lake-1-1536.avif",
+        "webp1024": "/exterior/estate/estate-lake/estate-lake-1-1024.webp",
+        "webp1536": "/exterior/estate/estate-lake/estate-lake-1-1536.webp",
+        "thumb": "/exterior/estate/estate-lake/estate-lake-1-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lake-2",
+      "spotId": "estate-lake",
+      "name": "Glass pavilion & boat",
+      "mode": "layer",
+      "crop": {
+        "x": 344,
+        "y": 31,
+        "w": 1075,
+        "h": 839
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lake/estate-lake-2-1024.avif",
+        "avif1536": "/exterior/estate/estate-lake/estate-lake-2-1536.avif",
+        "webp1024": "/exterior/estate/estate-lake/estate-lake-2-1024.webp",
+        "webp1536": "/exterior/estate/estate-lake/estate-lake-2-1536.webp",
+        "thumb": "/exterior/estate/estate-lake/estate-lake-2-thumb.webp"
+      }
+    },
+    {
+      "id": "estate-lake-3",
+      "spotId": "estate-lake",
+      "name": "Wooden gazebo & rowboat",
+      "mode": "layer",
+      "crop": {
+        "x": 326,
+        "y": 50,
+        "w": 1104,
+        "h": 834
+      },
+      "files": {
+        "avif1024": "/exterior/estate/estate-lake/estate-lake-3-1024.avif",
+        "avif1536": "/exterior/estate/estate-lake/estate-lake-3-1536.avif",
+        "webp1024": "/exterior/estate/estate-lake/estate-lake-3-1024.webp",
+        "webp1536": "/exterior/estate/estate-lake/estate-lake-3-1536.webp",
+        "thumb": "/exterior/estate/estate-lake/estate-lake-3-thumb.webp"
+      }
+    }
+  ]
+}

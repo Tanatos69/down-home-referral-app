@@ -1,5 +1,5 @@
 // Every tunable number of the exterior game lives in this file (and ai.config.js).
-// Sections are added task by task; this first version has houses, boosts and the seed user.
+// Sections are added task by task: houses, boosts, the seed user, scenes and spots so far.
 
 // Houses in order. A member lives in the highest house whose `threshold`
 // (Total Points Earned) they have reached. `boost` multiplies points earned.
@@ -20,3 +20,141 @@ export const SEED_USER = {
   pointBalance: 350,
   blooms: 3,
 }
+
+// Cost in blooms of "another design" for a house (the 2nd, 3rd... design in
+// a spot's gallery). Keyed by house id.
+export const OTHER_DESIGN_COST = { cottage: 25, farmhouse: 40, manor: 55, estate: 70 }
+
+// Scenes: one picture of a yard that spots are drawn on. Some houses have
+// several (Manor 2, Estate 6). `baseFile` is the empty scene and
+// `overviewFile` (first scene of a house only) is the whole property; both
+// are relative to the design team's art folder. Read by the asset prep
+// script, the renderer and the placement tool.
+export const SCENES = [
+  { id: 'cottage', house: 'cottage', label: 'Cottage', baseFile: '1.0 Cottage/Cottage.png', overviewFile: '1.0 Cottage/Cottage Overview.png' },
+  { id: 'farmhouse', house: 'farmhouse', label: 'Farmhouse', baseFile: '2.0 Farmhouse/Farmhouse.png', overviewFile: '2.0 Farmhouse/Farmhouse Overview.png' },
+  { id: 'manor-garden', house: 'manor', label: 'Garden', baseFile: '3.0 Manor/1 Garden.png', overviewFile: '3.0 Manor/Manor Overview.png' },
+  { id: 'manor-space', house: 'manor', label: 'Patio', baseFile: '3.0 Manor/2 Space.png' },
+  { id: 'estate-entrance', house: 'estate', label: 'Entrance', baseFile: '4.0 Estate/1 Entrance.png', overviewFile: '4.0 Estate/Estate Overview.png' },
+  { id: 'estate-lawn', house: 'estate', label: 'Lawn', baseFile: '4.0 Estate/2 Lawn.png' },
+  { id: 'estate-court', house: 'estate', label: 'Court', baseFile: '4.0 Estate/3 Court.png' },
+  { id: 'estate-dining', house: 'estate', label: 'Dining', baseFile: '4.0 Estate/4 Dining.png' },
+  { id: 'estate-pool', house: 'estate', label: 'Pool', baseFile: '4.0 Estate/5 Pool.png' },
+  { id: 'estate-lake', house: 'estate', label: 'Lake', baseFile: '4.0 Estate/6 Lake.png' },
+]
+
+// Spots: the 12 places you can decorate, in unlock order. Each has 3 design
+// options (`n` is 1..3). `cost` is the bloom cost to unlock the spot.
+// `sourceDir` and each option's `file` locate the art, relative to the design
+// team's art folder. `mode` is 'layer' (drawn over the scene) or 'swap'
+// (replaces the whole scene picture: Estate Court only).
+export const SPOTS = [
+  {
+    id: 'cottage-path', house: 'cottage', scene: 'cottage', label: 'Path', order: 1, cost: 15, mode: 'layer',
+    sourceDir: '1.0 Cottage',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Stepping stones' },
+      { n: 2, file: 'Variation 2.png', name: 'Gravel' },
+      { n: 3, file: 'Variation 3.png', name: 'Brick' },
+    ],
+  },
+  {
+    id: 'cottage-flowers', house: 'cottage', scene: 'cottage', label: 'Flower beds', order: 2, cost: 20, mode: 'layer',
+    sourceDir: '1.0 Cottage',
+    options: [
+      { n: 1, file: 'Variation 4.png', name: 'Pink & lavender' },
+      { n: 2, file: 'Variation 5.png', name: 'Marigold' },
+      { n: 3, file: 'Variation 6.png', name: 'Blue & lavender' },
+    ],
+  },
+  {
+    id: 'farmhouse-seating', house: 'farmhouse', scene: 'farmhouse', label: 'Seating', order: 3, cost: 25, mode: 'layer',
+    sourceDir: '2.0 Farmhouse',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Picnic table' },
+      { n: 2, file: 'Variation 2.png', name: 'Porch swing' },
+      { n: 3, file: 'Variation 3.png', name: 'Wicker chairs' },
+    ],
+  },
+  {
+    id: 'farmhouse-beds', house: 'farmhouse', scene: 'farmhouse', label: 'Garden beds', order: 4, cost: 30, mode: 'layer',
+    sourceDir: '2.0 Farmhouse',
+    options: [
+      { n: 1, file: 'Variation 4.png', name: 'Vegetable beds' },
+      { n: 2, file: 'Variation 5.png', name: 'Herb planter' },
+      { n: 3, file: 'Variation 6.png', name: 'Flower beds' },
+    ],
+  },
+  {
+    id: 'manor-garden', house: 'manor', scene: 'manor-garden', label: 'Garden', order: 5, cost: 35, mode: 'layer',
+    sourceDir: '3.0 Manor/1 Garden',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Rose parterre with arch' },
+      { n: 2, file: 'Variation 2.png', name: 'Kitchen garden' },
+      { n: 3, file: 'Variation 3.png', name: 'Hedge maze' },
+    ],
+  },
+  {
+    id: 'manor-patio', house: 'manor', scene: 'manor-space', label: 'Patio', order: 6, cost: 40, mode: 'layer',
+    sourceDir: '3.0 Manor/2 Space',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Loungers & hot tub' },
+      { n: 2, file: 'Variation 2.png', name: 'Dining set' },
+      { n: 3, file: 'Variation 3.png', name: 'Sofa & fire pit' },
+    ],
+  },
+  {
+    id: 'estate-entrance', house: 'estate', scene: 'estate-entrance', label: 'Entrance', order: 7, cost: 45, mode: 'layer',
+    sourceDir: '4.0 Estate/1 Entrance Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Tiered fountain' },
+      { n: 2, file: 'Variation 2.png', name: 'Low fountain' },
+      { n: 3, file: 'Variation 3.png', name: 'Heron statue' },
+    ],
+  },
+  {
+    id: 'estate-lawn', house: 'estate', scene: 'estate-lawn', label: 'Lawn', order: 8, cost: 50, mode: 'layer',
+    sourceDir: '4.0 Estate/2 Lawn Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Croquet' },
+      { n: 2, file: 'Variation 2.png', name: 'Path & bench' },
+      { n: 3, file: 'Variation 3.png', name: 'Picnic' },
+    ],
+  },
+  {
+    id: 'estate-court', house: 'estate', scene: 'estate-court', label: 'Court', order: 9, cost: 55, mode: 'swap',
+    sourceDir: '4.0 Estate/3 Court Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Tennis' },
+      { n: 2, file: 'Variation 2.png', name: 'Basketball' },
+      { n: 3, file: 'Variation 3.png', name: 'Bocce' },
+    ],
+  },
+  {
+    id: 'estate-dining', house: 'estate', scene: 'estate-dining', label: 'Dining', order: 10, cost: 60, mode: 'layer',
+    sourceDir: '4.0 Estate/4 Dining Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Long table' },
+      { n: 2, file: 'Variation 2.png', name: 'Giant chess' },
+      { n: 3, file: 'Variation 3.png', name: 'Loungers' },
+    ],
+  },
+  {
+    id: 'estate-pool', house: 'estate', scene: 'estate-pool', label: 'Pool', order: 11, cost: 65, mode: 'layer',
+    sourceDir: '4.0 Estate/5 Pool Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Umbrella & lounger set A' },
+      { n: 2, file: 'Variation 2.png', name: 'Umbrella & lounger set B' },
+      { n: 3, file: 'Variation 3.png', name: 'Umbrella & lounger set C' },
+    ],
+  },
+  {
+    id: 'estate-lake', house: 'estate', scene: 'estate-lake', label: 'Lake', order: 12, cost: 70, mode: 'layer',
+    sourceDir: '4.0 Estate/6 Lake Options',
+    options: [
+      { n: 1, file: 'Variation 1.png', name: 'Pergola & canoe' },
+      { n: 2, file: 'Variation 2.png', name: 'Glass pavilion & boat' },
+      { n: 3, file: 'Variation 3.png', name: 'Wooden gazebo & rowboat' },
+    ],
+  },
+]

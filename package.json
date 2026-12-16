@@ -8,6 +8,8 @@
     "dev:all": "concurrently --names web,api --prefix-colors cyan,green \"vite\" \"npm --prefix server start\"",
     "build": "vite build",
     "lint": "oxlint",
+    "assets": "node scripts/prepare-assets.mjs",
+    "test:scripts": "node --test scripts/test",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
     "oxlint": "^1.97.0",
+    "sharp": "0.35.6",
     "vite": "^8.4.3"
   }
 }
