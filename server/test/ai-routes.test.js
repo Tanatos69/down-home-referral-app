@@ -256,6 +256,43 @@ test('GET /api/ai/jobs/active fails a job that has been stuck for over 90 s inst
   assert.equal(activeHolds(db), 0)
 })
 
+test('GET /api/ai/jobs/active also gives the newest ready design that has not been kept, retried or hidden', async (t) => {
+  const { base, db, queue } = await start(t)
+  const active = async () => (await get(base, '/api/ai/jobs/active')).body.job
+  assert.equal(await active(), null)
+
+  // A ready design nobody has decided on is still offered (Keep, and the free retry).
+  const first = await oneDesign(base, queue, 'u1')
+  const offered = await active()
+  assert.equal(offered.jobId, first.jobId)
+  assert.equal(offered.status, 'ready')
+  assert.equal(offered.freeRetryAvailable, true)
+  assert.equal(offered.design.ref, first.designRef)
+  assert.equal(offered.me.availablePoints, 490)
+
+  // The free retry settles the first one; its own result is the one waiting now (it cannot be retried).
+  const retry = await createJob(base, 'u2', { retryOf: first.jobId })
+  await queue.idle()
+  const second = await active()
+  assert.equal(second.jobId, retry.body.jobId)
+  assert.equal(second.freeRetryAvailable, false)
+
+  // Keeping it (putting it on show) ends the offer, and so do hiding and an older design: only the newest ready
+  // job is ever offered.
+  await post(base, '/api/yard/equip', { spotId: 'cottage-path', designRef: second.designRef })
+  assert.equal(await active(), null, 'kept')
+  db.exec('update users set point_balance = 5000')
+  const third = await oneDesign(base, queue, 'u3')
+  assert.equal((await active()).jobId, third.jobId)
+  await post(base, `/api/gallery/${encodeURIComponent(third.designRef)}/hide`)
+  assert.equal(await active(), null, 'hidden')
+  assert.equal(db.prepare("select count(*) as n from ai_jobs where status = 'ready'").get().n, 3)
+
+  // A running job comes first.
+  db.exec("update ai_jobs set status = 'painting' where id = '" + third.jobId + "'")
+  assert.equal((await active()).jobId, third.jobId)
+})
+
 // ---------- POST /api/ai/mock-mode ----------
 
 test('POST /api/ai/mock-mode switches what the default mock does: fail refunds, success pays', async (t) => {

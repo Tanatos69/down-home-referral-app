@@ -10,8 +10,9 @@ import { readMe } from '../domain/me.js'
 //        The same key again returns the same job and holds nothing more. `retryOf` is the id of a ready
 //        paid job: a free retry (its spot is used, the request's spotId is ignored; its chips too, unless
 //        the request carries `chips`: the member may change them before the retry).
-//   GET  /api/ai/jobs/active -> { job } with the member's job that is not over (the shape of the next
-//        route, `me` included), or { job: null }. Lets a reload find the job again.
+//   GET  /api/ai/jobs/active -> { job } (the shape of the next route, `me` included), or { job: null }.
+//        The member's job that is not over; else their newest ready job if its design has not been kept,
+//        retried or hidden yet (so Keep and the free retry survive a closed panel and a reload).
 //   GET  /api/ai/jobs/:id -> { jobId, status, spotId, chips, paid, retryOf, refunded, freeRetryAvailable, me }
 //        + error (a code) when failed, + designId, publicId, designRef, design { ref, publicId, files }
 //        when a design exists. status: queued, sending, painting, finishing, fitting, ready, failed.

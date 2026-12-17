@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { AI_RULES } from '../../shared/ai.config.js'
 import { transaction } from '../db/index.js'
-import { addAiDesign, designView, isHiddenAiRef, sqlTime } from '../domain/aiDesigns.js'
+import { AI_REF_PREFIX, addAiDesign, designView, isHiddenAiRef, sqlTime } from '../domain/aiDesigns.js'
 import { gameDay } from '../domain/clock.js'
 import { GameError } from '../domain/errors.js'
 import { logEvent } from '../domain/events.js'
@@ -189,14 +189,30 @@ export function readJob(db, userId, jobId) {
   return view
 }
 
-// The member's job that is not over (queued ... fitting), the newest if there are several, in the shape of
-// readJob; null when there is none. A job a restart left behind is failed first, so it does not show here.
+// What GET /api/ai/jobs/active tells, in the shape of readJob, or null:
+//   1. the member's job that is not over (queued ... fitting), the newest if there are several, else
+//   2. their newest ready job, if its design is still waiting for the member's decision: it was not kept
+//      (never put on show), has no free retry made from it, and is not hidden. So closing the panel, or the
+//      page, does not lose "Keep" or the free retry.
+// A job a restart left behind is failed first, so it does not show here.
 export function readActiveJob(db, userId, now = new Date()) {
   recoverStaleJobs(db, now)
-  const row = db
+  const running = db
     .prepare(`select id from ai_jobs where user_id = ? and status in (${ACTIVE_SQL}) order by created_at desc, rowid desc limit 1`)
     .get(userId)
-  return row ? readJob(db, userId, row.id) : null
+  if (running) return readJob(db, userId, running.id)
+
+  const latest = db
+    .prepare("select id, design_id from ai_jobs where user_id = ? and status = 'ready' and design_id is not null order by created_at desc, rowid desc limit 1")
+    .get(userId)
+  if (!latest) return null
+  const design = db.prepare('select ulid, hidden from ai_designs where id = ?').get(latest.design_id)
+  const kept = db
+    .prepare('select ever_equipped from owned_designs where user_id = ? and design_ref = ?')
+    .get(userId, `${AI_REF_PREFIX}${design?.ulid}`)?.ever_equipped
+  const retried = db.prepare('select count(*) as n from ai_jobs where retry_of = ?').get(latest.id).n
+  if (!design || design.hidden === 1 || kept === 1 || retried > 0) return null
+  return readJob(db, userId, latest.id)
 }
 
 // ---------- ending a job ----------
