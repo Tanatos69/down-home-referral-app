@@ -40,6 +40,33 @@ export const AI_PROVIDER = {
   keyFile: '.ark-api-key',
 }
 
+// What happens to a generated picture before it goes in the yard (server/ai/postprocess.js).
+// Alpha is 0 (clear) to 255 (solid). A "fully transparent" pixel has alpha <= `transparentMaxAlpha`
+// (0, so exactly clear) and an "opaque" pixel has alpha >= `opaqueMinAlpha`.
+//   `usefulAlphaMinShare`: the least share of fully transparent pixels for a picture to count as
+//     a real cut-out (below that Seedream ignored the request and sent a solid picture).
+//   `blankMaxOpaqueShare`: a picture with a smaller share of opaque pixels than this is blank.
+//   `trimMinAlpha`: pixels with alpha above this count as part of the object when trimming it.
+//   `canvas`: the size of every finished layer, the same as the generated picture.
+//   `magenta`: the backup background. A pixel is keyed out when red and blue are within
+//     `tolerance` of 255 and green is within `tolerance` of 0. `featherPx` is how many pixels of
+//     the object's edge are made semi-clear (`featherAlpha` of their alpha) to hide the jagged
+//     seam, and edge pixels with a pink cast (red and blue more than `despillExcess` above
+//     green) are greyed back to the green level.
+//   `files`, `webp`: what finalize writes. `widths` are in pixels (never enlarged), `thumbWidth`
+//     is the small picture for lists, qualities are 1-100.
+export const POSTPROCESS = {
+  transparentMaxAlpha: 0,
+  opaqueMinAlpha: 250,
+  usefulAlphaMinShare: 0.05,
+  blankMaxOpaqueShare: 0.01,
+  trimMinAlpha: 8,
+  canvas: { w: 1536, h: 1024 },
+  magenta: { r: 255, g: 0, b: 255, tolerance: 70, featherPx: 1, featherAlpha: 0.5, despillExcess: 40 },
+  files: { png: 'original.png', webp1024: '1024.webp', webp1536: '1536.webp', thumb: 'thumb.webp' },
+  webp: { widths: { webp1024: 1024, webp1536: 1536 }, thumbWidth: 256, quality: 85, alphaQuality: 95 },
+}
+
 // The label of the design panel's "Create" button; the price is the one in AI_RULES.
 export const AI_CREATE_LABEL = `✨ Create a new one · ${AI_RULES.pricePoints} pts`
 
