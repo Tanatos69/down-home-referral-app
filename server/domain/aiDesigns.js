@@ -14,7 +14,7 @@ export const AI_REF_PREFIX = 'ai:'
 export const DESIGNS_URL = '/files/designs'
 
 export const isAiRef = (ref) => typeof ref === 'string' && ref.startsWith(AI_REF_PREFIX)
-const ulidOf = (ref) => ref.slice(AI_REF_PREFIX.length)
+export const ulidOf = (ref) => ref.slice(AI_REF_PREFIX.length)
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // no I, L, O or U
 const TIME_LIMIT = 2 ** 48
@@ -98,7 +98,7 @@ export function isHiddenAiRef(db, userId, ref) {
 // row and its files stay. If it was on show, the spot's most recent standard design takes its
 // place (or the spot shows nothing). Pass { userId } to check the design belongs to that member
 // (a member hiding their own); leave it out for a moderator. Hiding twice changes nothing.
-// A design that does not exist, or is someone else's, is a 404.
+// A design that does not exist, or is someone else's, is a 404. Returns { spotId }.
 export function hideAiDesign(db, designRef, { userId } = {}) {
   const notFound = () => new GameError('Design not found', 404)
   if (!isAiRef(designRef)) throw notFound()
@@ -106,7 +106,7 @@ export function hideAiDesign(db, designRef, { userId } = {}) {
   return transaction(db, () => {
     const row = db.prepare('select id, owner_id, spot_id, hidden from ai_designs where ulid = ?').get(ulidOf(designRef))
     if (!row || (userId !== undefined && row.owner_id !== userId)) throw notFound()
-    if (row.hidden === 1) return
+    if (row.hidden === 1) return { spotId: row.spot_id }
 
     db.prepare('update ai_designs set hidden = 1 where id = ?').run(row.id)
     let fellBackTo = null
@@ -126,5 +126,6 @@ export function hideAiDesign(db, designRef, { userId } = {}) {
       }
     }
     logEvent(db, row.owner_id, 'ai_hide', { spotId: row.spot_id, designRef, fellBackTo })
+    return { spotId: row.spot_id }
   })
 }

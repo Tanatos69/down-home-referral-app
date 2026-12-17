@@ -8,6 +8,8 @@
 // `paidJobsPerUserPerDay`, `globalDailyCap`: paid jobs per member and across all members, per game day.
 // `timeoutMs`: how long a job may run before it fails and the points are released.
 // `freeRetriesPerPaidJob`: re-runs of the same chips after a paid job, not counted toward the caps.
+// `autoRetries`: how many times the whole generation is run again, without the member doing
+// anything, when the answer is blank or has no transparent background.
 // `queue`: how many jobs run at once, and how many may start per minute.
 // `watermarkDefault`: the "AI generated" mark on the picture; AI_WATERMARK=false turns it off.
 // `size`, `maxReferenceImages`: sent with every request (Seedream takes up to 10 reference images).
@@ -20,6 +22,7 @@ export const AI_RULES = {
   globalDailyCap: 200,
   timeoutMs: 90000,
   freeRetriesPerPaidJob: 1,
+  autoRetries: 1,
   queue: { concurrency: 2, perMinute: 50 },
   watermarkDefault: true,
   size: '1536x1024',
@@ -83,6 +86,14 @@ export const LAYER_RULES =
   'Draw only the {object_name}. Keep exactly the same position, size and perspective as in the ' +
   'reference layer. Transparent background, no ground outside the object, no text, no people, ' +
   'no animals, no frame.'
+
+// The same rules for the backup attempt, when Seedream ignored "transparent background": the object
+// goes on a flat #FF00FF sheet, which server/ai/postprocess.js keys out. Used instead of LAYER_RULES.
+export const MAGENTA_LAYER_RULES =
+  'Draw only the {object_name}. Keep exactly the same position, size and perspective as in the ' +
+  'reference layer. Place it on a flat, solid #FF00FF magenta background with no gradient, no ' +
+  'shadow and no texture, and use no magenta or pink in the object itself. No ground outside the ' +
+  'object, no text, no people, no animals, no frame.'
 
 // Section 2: the Remix template (restyle an existing design). Every {placeholder} is filled by
 // buildRemixPrompt: the two anchors first, then the object name and the four chip phrases.

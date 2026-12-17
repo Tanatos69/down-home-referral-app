@@ -431,6 +431,23 @@ test('buildRemixPrompt rejects chip values that are not on the list', () => {
   assert.throws(bad({ colour: 'cool' }, 'no-such-spot'), (e) => e.code === 'BAD_SPOT')
 })
 
+test('buildRemixPrompt can ask for a flat #FF00FF background instead of a transparent one (the backup attempt)', () => {
+  const chips = { colour: 'cool', extra: 'roses' }
+  const normal = buildRemixPrompt('cottage-flowers', chips)
+  const magenta = buildRemixPrompt('cottage-flowers', chips, { background: 'magenta' })
+  assert.notEqual(magenta, normal)
+  assert.ok(magenta.includes('#FF00FF'))
+  assert.ok(!magenta.includes('Transparent background'))
+  assert.ok(!normal.includes('#FF00FF'))
+  // Everything else is the same text: the anchors, the chips and the object.
+  assert.ok(magenta.startsWith('Hand-drawn storybook illustration'))
+  assert.ok(magenta.includes('soft blues, lavender and silver-green'))
+  assert.ok(magenta.includes('Restyle the pair of flower beds from the first reference image.'))
+  assert.ok(magenta.includes('Draw only the pair of flower beds.'))
+  assert.ok(!magenta.includes('{'), 'no unfilled placeholder is left')
+  assert.throws(() => buildRemixPrompt('cottage-flowers', chips, { background: 'purple' }), (e) => e.status === 400)
+})
+
 test('Estate Court is excluded from AI', () => {
   assert.throws(
     () => buildRemixPrompt('estate-court', { colour: 'cool' }),
@@ -487,6 +504,7 @@ test('the AI rules are the agreed numbers, and the Create label follows the pric
   assert.equal(AI_RULES.globalDailyCap, 200)
   assert.equal(AI_RULES.timeoutMs, 90000)
   assert.equal(AI_RULES.freeRetriesPerPaidJob, 1)
+  assert.equal(AI_RULES.autoRetries, 1)
   assert.deepEqual(AI_RULES.queue, { concurrency: 2, perMinute: 50 })
   assert.equal(AI_CREATE_LABEL, '✨ Create a new one · 100 pts')
   assert.equal('AI_CREATE_LABEL' in gameConfig, false, 'the label moved to ai.config.js')

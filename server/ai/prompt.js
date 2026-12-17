@@ -1,7 +1,16 @@
 // Builds the Seedream prompt for an AI Remix from the member's chip choices. The member never
 // types text: each chip is an id from shared/ai.config.js, and every word of the prompt comes
 // from that file. Anything not on the list is refused, so a prompt cannot be injected.
-import { AI_RULES, CHIPS, CHIP_GROUPS, LAYER_RULES, REMIX_TEMPLATE, SPOT_AI, STYLE_ANCHOR } from '../../shared/ai.config.js'
+import {
+  AI_RULES,
+  CHIPS,
+  CHIP_GROUPS,
+  LAYER_RULES,
+  MAGENTA_LAYER_RULES,
+  REMIX_TEMPLATE,
+  SPOT_AI,
+  STYLE_ANCHOR,
+} from '../../shared/ai.config.js'
 import { GameError } from '../domain/errors.js'
 
 const badChip = (message) => new GameError(message, 400, 'BAD_CHIP')
@@ -22,7 +31,12 @@ function phraseFor(group, options, id) {
 // buildRemixPrompt('cottage-flowers', { colour: 'cool', season: 'winter', style: 'romantic', extra: 'roses' })
 // Every chip is optional but at least one must be set. Throws a GameError: BAD_SPOT (no such spot),
 // AI_NOT_AVAILABLE (Estate Court) or BAD_CHIP (a value, or a chip group, that is not on the list).
-export function buildRemixPrompt(spotId, chips = {}) {
+// `background: 'magenta'` swaps "transparent background" for a flat #FF00FF one (the backup attempt
+// when Seedream ignored the first request); the default is 'transparent'. Anything else is a 400.
+export function buildRemixPrompt(spotId, chips = {}, { background = 'transparent' } = {}) {
+  if (background !== 'transparent' && background !== 'magenta') {
+    throw new GameError('background must be "transparent" or "magenta"', 400, 'BAD_BACKGROUND')
+  }
   if (AI_RULES.excludedSpots.includes(spotId)) {
     throw new GameError('AI designs are not available for this spot', 400, 'AI_NOT_AVAILABLE')
   }
@@ -49,6 +63,6 @@ export function buildRemixPrompt(spotId, chips = {}) {
     extra_phrase: phrases[3],
   }
   return REMIX_TEMPLATE.replaceAll('{STYLE_ANCHOR}', () => STYLE_ANCHOR)
-    .replaceAll('{LAYER_RULES}', () => LAYER_RULES)
+    .replaceAll('{LAYER_RULES}', () => (background === 'magenta' ? MAGENTA_LAYER_RULES : LAYER_RULES))
     .replace(/\{(\w+)\}/g, (placeholder, name) => (Object.hasOwn(values, name) ? values[name] : placeholder))
 }
