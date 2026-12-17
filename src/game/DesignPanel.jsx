@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
-import { AI_CREATE_LABEL, HOUSES, OTHER_DESIGN_COST } from '../../shared/game.config.js'
+import { AI_CREATE_LABEL } from '../../shared/ai.config.js'
+import { HOUSES, OTHER_DESIGN_COST } from '../../shared/game.config.js'
 
 // The design panel of one spot: a bottom sheet on a phone, a side panel on a desktop
 // (the layout is in game.css). It is a modal dialog: focus moves in when it opens and stays

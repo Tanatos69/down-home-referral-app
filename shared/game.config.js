@@ -120,10 +120,6 @@ export const FOG = { clearMs: 2400, storagePrefix: 'dh-yard-fog-cleared-' }
 // dollar boxes start with.
 export const DEMO = { defaultDollars: 100 }
 
-// The design panel's "Create" entry (AI Remix, Task 4.4). The price is part of the label until
-// shared/ai.config.js exists; it is the same 100 points as the AI rules.
-export const AI_CREATE_LABEL = '✨ Create a new one · 100 pts'
-
 // Spots: the 12 places you can decorate, in unlock order. Each has 3 design
 // options (`n` is 1..3). `cost` is the bloom cost to unlock the spot.
 // `sourceDir` and each option's `file` locate the art, relative to the design
