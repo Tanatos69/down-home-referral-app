@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api'
+import { AI_RULES } from '../../shared/ai.config.js'
 import { DEMO } from '../../shared/game.config.js'
 
 // The demo panel: buttons for every /api/demo/* route, to try the game without waiting for real
@@ -12,6 +13,10 @@ import { DEMO } from '../../shared/game.config.js'
 // summary together with what changed (unlocks, a move to another house). A failure, or a
 // request the panel will not send, goes to announce(text, { tone: 'error' }).
 //
+// The "AI mock" switch makes the pretend painter succeed, fail or hang until the job times out
+// (POST /api/ai/mock-mode). The server answers 404 when it is in live mode or in production: the
+// switch is then not shown at all.
+//
 // "Return last order" returns the orders made here in this session, newest first. The
 // panel remembers their ids (it cannot ask the server which orders exist), so after a reload
 // there is nothing to return until a new order is made.
@@ -23,13 +28,19 @@ function requestedInUrl() {
   return flag(search) || flag(inHash)
 }
 
+const MOCK_MODES = [
+  { id: 'success', label: 'Succeeds' },
+  { id: 'fail', label: 'Fails (points come back)' },
+  { id: 'timeout', label: `Hangs (fails after ${AI_RULES.timeoutMs / 1000} s)` },
+]
+
 const signed = (n) => (n > 0 ? `+${n}` : String(n))
 const gains = (result) => `${signed(result.points)} points, ${signed(result.blooms)} blooms`
 const dollars = (n) => `$${n}`
 
 // The sentence for a failed request: the server's own words when it gave some.
 function failureText(failure) {
-  if (failure?.error) return `The demo action did not work: ${failure.error}.`
+  if (failure?.status && failure?.error) return `The demo action did not work: ${failure.error}.`
   return 'We could not reach the server. Please try again.'
 }
 
@@ -45,6 +56,8 @@ export default function DemoPanel({ onChanged, announce, inert = false }) {
   const [friendFirst, setFriendFirst] = useState('first')
   const [orderIds, setOrderIds] = useState([]) // newest first
   const [confirming, setConfirming] = useState(false)
+  const aiModeId = useId()
+  const [aiMode, setAiMode] = useState(null) // null: the switch is not offered (or not known yet)
   const [working, setWorking] = useState(false)
   const workingRef = useRef(false)
   const resetRef = useRef(null)
@@ -57,6 +70,21 @@ export default function DemoPanel({ onChanged, announce, inert = false }) {
     else if (wasConfirming.current) resetRef.current?.focus()
     wasConfirming.current = confirming
   }, [confirming])
+
+  // Asks whether the server has the AI mock switch (it does not in live mode or in production), and what it is set to.
+  useEffect(() => {
+    if (!enabled) return undefined
+    let cancelled = false
+    api.get('/api/ai/mock-mode').then(
+      (answer) => {
+        if (!cancelled) setAiMode(answer.mode)
+      },
+      () => {}, // 404 or no answer: no switch
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
 
   if (!enabled) return null
 
@@ -133,6 +161,19 @@ export default function DemoPanel({ onChanged, announce, inert = false }) {
     await run('/api/demo/reset', {}, () => 'Demo reset: back to the start', { reset: true })
   }
 
+  async function chooseAiMode(mode) {
+    const previous = aiMode
+    setAiMode(mode)
+    try {
+      const answer = await api.post('/api/ai/mock-mode', { mode })
+      setAiMode(answer.mode)
+      announce(`AI mock: ${MOCK_MODES.find((option) => option.id === answer.mode)?.label.toLowerCase() ?? answer.mode}`)
+    } catch (failure) {
+      setAiMode(previous)
+      announce(failureText(failure), { tone: 'error' })
+    }
+  }
+
   const noOrder = orderIds.length === 0
   // aria-disabled, not disabled: still reachable by keyboard and screen reader, with the reason read out.
   const lock = working ? { 'aria-disabled': true } : {}
@@ -162,6 +203,19 @@ export default function DemoPanel({ onChanged, announce, inert = false }) {
           + Order
         </button>
       </div>
+
+      {aiMode !== null && (
+        <div className="yard-demo-row">
+          <label htmlFor={aiModeId}>AI mock</label>
+          <select id={aiModeId} value={aiMode} onChange={(event) => chooseAiMode(event.target.value)}>
+            {MOCK_MODES.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="yard-demo-row">
         <button type="button" {...lock} onClick={() => !working && friendJoins()}>

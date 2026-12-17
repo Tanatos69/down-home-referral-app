@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { AI_CREATE_LABEL } from '../../shared/ai.config.js'
 import { HOUSES, OTHER_DESIGN_COST } from '../../shared/game.config.js'
+import { shortId } from './aiText'
+import { useDialog } from './hooks/useDialog'
 
 // The design panel of one spot: a bottom sheet on a phone, a side panel on a desktop
 // (the layout is in game.css). It is a modal dialog: focus moves in when it opens and stays
@@ -11,8 +13,12 @@ import { HOUSES, OTHER_DESIGN_COST } from '../../shared/game.config.js'
 //   - its 3 standard designs, each with a thumbnail and a name and one button:
 //       "On show" (it is on show), "Use" (owned), "Free pick" (nothing owned in this spot yet),
 //       or "🔒 25 🌸" (buy it; the price follows the spot's house)
-//   - any AI designs the member owns for the spot ("Yours · one of a kind")
-//   - the "Create a new one" entry, always there and not usable yet
+//   - the AI designs the member has made for the spot, newest first: "✨ AI", the short id "✨ #000123",
+//     "Yours · one of a kind", and "Use" or "On show"
+//   - the "Create a new one" entry. It opens the AI panel when the spot allows it (a design is on show,
+//     not the Estate Court); while a design is being painted for this spot it says so, and when one is
+//     ready it offers to look at it (`aiState`: 'idle', 'running', 'ready', or 'elsewhere' when the one
+//     job the member can have runs in another spot). Otherwise it stays off, with its reason.
 // A locked spot lists nothing to do, only why it is locked.
 //
 // Messages about what just happened (bought, on show, not enough blooms, a failed request)
@@ -20,12 +26,10 @@ import { HOUSES, OTHER_DESIGN_COST } from '../../shared/game.config.js'
 //
 // Buttons that cannot be used right now use aria-disabled, not `disabled`, so they stay
 // reachable by keyboard and screen reader, with the reason read out through aria-describedby.
-// The panel only sends intents: onPick(optionId), onBuy(optionId), onEquip(designRef).
+// The panel only sends intents: onPick(optionId), onBuy(optionId), onEquip(designRef), onCreate().
 
 const houseRank = (houseId) => HOUSES.findIndex((house) => house.id === houseId)
 const houseName = (houseId) => HOUSES.find((house) => house.id === houseId)?.name ?? houseId
-
-const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 function CloseIcon() {
   return (
@@ -37,7 +41,7 @@ function CloseIcon() {
 
 // One design: a tile, a name, an optional note, and the one button. `action` is
 // { label, ariaLabel, run, inactive, reason, variant }.
-function DesignRow({ thumb, name, note, action, busy }) {
+function DesignRow({ thumb, name, tag, note, action, busy }) {
   const reasonId = useId()
   const inactive = action.inactive || busy
   return (
@@ -46,6 +50,7 @@ function DesignRow({ thumb, name, note, action, busy }) {
         {thumb ? <img src={thumb} alt="" width="64" height="64" draggable={false} /> : <span className="yard-thumb-ai">✨</span>}
       </span>
       <span className="yard-design-text">
+        {tag && <span className="yard-ai-tag">{tag}</span>}
         <span className="yard-design-name">{name}</span>
         {note && <span className="yard-design-note">{note}</span>}
         {action.reason && (
@@ -80,57 +85,21 @@ export default function DesignPanel({
   onPick,
   onBuy,
   onEquip,
+  onCreate,
+  aiState = 'idle',
   onClose,
 }) {
   const titleId = useId()
   const createReasonId = useId()
   const dialogRef = useRef(null)
-  const closeRef = useRef(onClose)
-
-  useEffect(() => {
-    closeRef.current = onClose
-  })
 
   // Focus moves into the dialog when it opens; Esc closes it; Tab stays inside it.
-  useEffect(() => {
-    const dialog = dialogRef.current
-    dialog?.focus()
-
-    function onKeyDown(event) {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeRef.current()
-        return
-      }
-      if (event.key !== 'Tab' || !dialog) return
-      const stops = [...dialog.querySelectorAll(FOCUSABLE)].filter((node) => !node.disabled)
-      if (stops.length === 0) {
-        event.preventDefault()
-        return
-      }
-      const first = stops[0]
-      const last = stops[stops.length - 1]
-      const active = document.activeElement
-      if (!dialog.contains(active)) {
-        event.preventDefault()
-        ;(event.shiftKey ? last : first).focus()
-      } else if (event.shiftKey && (active === first || active === dialog)) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
+  useDialog(dialogRef, onClose)
 
   const unlocked = yardSpot?.unlocked === true
   const owned = yardSpot?.owned ?? []
   const equipped = yardSpot?.equipped ?? null
   const cost = OTHER_DESIGN_COST[spot.house]
-  const standardIds = spot.options.map((option) => `${spot.id}-${option.n}`)
 
   // Why this spot cannot be changed yet. The member's house comes first: a spot in a house
   // above theirs cannot be unlocked by blooms alone.
@@ -170,20 +139,40 @@ export default function DesignPanel({
     return <DesignRow key={id} thumb={optionsById.get(id)?.files.thumb} name={name} note={note} action={action} busy={busy} />
   }
 
-  const ownAiDesigns = owned.filter((ref) => !standardIds.includes(ref))
-  function aiRow(ref, index) {
-    const name = ownAiDesigns.length > 1 ? `Your design ${index + 1}` : 'Your design'
+  // The member's AI designs for this spot (the yard lists the visible ones), newest first.
+  const aiDesigns = [...(yardSpot?.aiDesigns ?? [])].reverse()
+  function aiRow(design) {
+    const id = shortId(design.publicId)
+    const name = `AI design ${id}`
     const action =
-      equipped === ref
+      equipped === design.ref
         ? { label: 'On show', ariaLabel: `${name}: on show`, inactive: true, variant: 'state' }
-        : { label: 'Use', ariaLabel: `Use ${name}`, run: () => onEquip(ref), variant: 'use' }
-    return <DesignRow key={ref} name={name} note="✨ AI · Yours · one of a kind" action={action} busy={busy} />
+        : { label: 'Use', ariaLabel: `Use ${name}`, run: () => onEquip(design.ref), variant: 'use' }
+    return (
+      <DesignRow
+        key={design.ref}
+        thumb={design.files.thumb}
+        name={`✨ ${id}`}
+        tag="✨ AI"
+        note="Yours · one of a kind"
+        action={action}
+        busy={busy}
+      />
+    )
   }
 
-  let createReason = 'Coming soon'
+  // The "Create a new one" entry: usable, or off with its reason.
+  let createLabel = AI_CREATE_LABEL
+  let createReason = null
+  let createHint = null
   if (!unlocked) createReason = 'Unlock this spot first'
   else if (spot.mode === 'swap') createReason = 'Not available for the court'
+  else if (aiState === 'running') createLabel = '✨ Painting… see how it is going'
+  else if (aiState === 'ready') createLabel = '✨ See your new design'
+  else if (aiState === 'elsewhere') createReason = 'A design is being painted in another spot. Wait for it to finish.'
   else if (!yardSpot?.canCreate) createReason = 'Pick a design first'
+  else createHint = `You have ${me.availablePoints} points to spend.`
+  const createOn = createReason === null
 
   const summary =
     owned.length === 0
@@ -233,7 +222,7 @@ export default function DesignPanel({
             <p className="yard-panel-sub">{summary}</p>
             <ul className="yard-designs">
               {spot.options.map((option) => standardRow(option, `${spot.id}-${option.n}`))}
-              {ownAiDesigns.map(aiRow)}
+              {aiDesigns.map(aiRow)}
             </ul>
           </div>
         )}
@@ -242,14 +231,19 @@ export default function DesignPanel({
           <button
             type="button"
             className="yard-action yard-action--create"
-            aria-disabled="true"
-            aria-describedby={createReasonId}
+            aria-disabled={!createOn || undefined}
+            aria-describedby={createReason || createHint ? createReasonId : undefined}
+            onClick={() => {
+              if (createOn) onCreate()
+            }}
           >
-            {AI_CREATE_LABEL}
+            {createLabel}
           </button>
-          <p className="yard-design-note yard-design-note--reason" id={createReasonId}>
-            {createReason}
-          </p>
+          {(createReason || createHint) && (
+            <p className={`yard-design-note${createReason ? ' yard-design-note--reason' : ''}`} id={createReasonId}>
+              {createReason ?? createHint}
+            </p>
+          )}
         </div>
       </div>
     </>

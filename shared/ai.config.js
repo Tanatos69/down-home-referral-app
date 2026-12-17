@@ -75,6 +75,21 @@ export const POSTPROCESS = {
 // The label of the design panel's "Create" button; the price is the one in AI_RULES.
 export const AI_CREATE_LABEL = `✨ Create a new one · ${AI_RULES.pricePoints} pts`
 
+// What the screen does while a job runs (src/game/AiCreate.jsx, useAiJob.js).
+// `pollMs`: how often the job is asked for while it runs (not while the page is hidden).
+// `stages`: what the member is told for each status of a running job, in order. They are honest
+// about where the job is, and they are read out (aria-live) as they change.
+export const AI_UI = {
+  pollMs: 2000,
+  stages: [
+    { status: 'queued', text: 'Waiting for the studio…' },
+    { status: 'sending', text: 'Sending your idea…' },
+    { status: 'painting', text: 'Painting…' },
+    { status: 'finishing', text: 'Finishing touches…' },
+    { status: 'fitting', text: 'Fitting it into your yard…' },
+  ],
+}
+
 // Section 1: sent with every prompt (matches the delivered art).
 export const STYLE_ANCHOR =
   'Hand-drawn storybook illustration, soft watercolor washes with colored-pencil texture, ' +

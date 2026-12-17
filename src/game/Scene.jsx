@@ -10,6 +10,13 @@ import { useReducedMotion } from './hooks/useReducedMotion'
 // so it scales with the stage. See shared/game.config.js (SCENE_CANVAS) and
 // shared/placements.json.
 //
+// A member's AI design is a full-canvas layer (1536x1024, transparent): it is drawn at the scene's
+// origin at the scene's width, stacked like the others, not at a placement. The yard gives it with
+// the spot (`spot.aiDesigns`, matched by the spot's `equipped` ref). Two props bring the AI screens
+// onto the scene: `aiPreview` ({ spotId, ref, files }) draws a design that is not on show yet, in
+// place of the one that is (a ready job, until it is kept or closed), and `waitingSpotId` puts a soft
+// glowing placeholder on the spot while its design is being made (one ambient loop: opacity only).
+//
 // While `revealSpotId` is set, that spot's design settles in (the reveal): its layer eases in,
 // dust rises at its foot (<Reveal>), and the stage pushes in a little towards it. All of it is
 // transform and opacity in CSS (game.css, "The reveal"); <Reveal> keeps the time and calls
@@ -32,6 +39,16 @@ function Art({ option, sizes, className, style }) {
   )
 }
 
+// An AI design picture: the full-canvas WebP in its two sizes (1024 and 1536 px wide).
+function AiArt({ files, sizes, className, style }) {
+  const srcSet = `${files.webp1024} ${SCENE_CANVAS.mediumW}w, ${files.webp1536} ${SCENE_CANVAS.w}w`
+  return (
+    <picture className={className} style={style}>
+      <img src={files.webp1536} srcSet={srcSet} sizes={sizes} alt="" draggable={false} decoding="async" />
+    </picture>
+  )
+}
+
 function LockIcon() {
   return (
     <svg className="yard-lock" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true" focusable="false">
@@ -41,13 +58,14 @@ function LockIcon() {
   )
 }
 
-// The loops this scene runs, in the order they matter. Never more than AMBIENT.maxLoops.
-function ambientLoops(sceneId, swayingSpotIds) {
+// The loops this scene runs, in the order they matter. Never more than AMBIENT.maxLoops, and `reserved`
+// of those places are kept for loops that are not listed here (the AI placeholder's glow).
+function ambientLoops(sceneId, swayingSpotIds, reserved = 0) {
   const loops = []
   for (let n = 1; n <= (AMBIENT.clouds[sceneId] ?? 0); n += 1) loops.push({ kind: 'cloud', n })
   if (AMBIENT.shimmer[sceneId]) loops.push({ kind: 'shimmer', box: AMBIENT.shimmer[sceneId] })
   for (const spotId of swayingSpotIds) loops.push({ kind: 'sway', spotId })
-  return loops.slice(0, AMBIENT.maxLoops)
+  return loops.slice(0, AMBIENT.maxLoops - reserved)
 }
 
 // Where an option is drawn, {x, y, w} in scene pixels: its saved placement, else its crop.
@@ -68,8 +86,9 @@ function hotspotBox(spot, shown, firstOption, placements) {
   return { x: placed.x, y: placed.y, w: placed.w, h: (placed.w * option.crop.h) / option.crop.w }
 }
 
-function hotspotLabel(spot, config, shown) {
+function hotspotLabel(spot, config, shown, waiting) {
   if (!spot.unlocked) return `${config.label}: locked, ${config.cost} blooms`
+  if (waiting) return `${config.label}: a new design is being painted`
   if (spot.equipped) return `${config.label}: ${shown?.name ?? 'Your design'}`
   return `${config.label}: empty, pick a design`
 }
@@ -83,6 +102,8 @@ export default function Scene({
   paused,
   revealSpotId = null,
   onRevealDone,
+  aiPreview = null,
+  waitingSpotId = null,
 }) {
   const reducedMotion = useReducedMotion()
   const still = paused || reducedMotion
@@ -92,14 +113,22 @@ export default function Scene({
 
   const optionsById = new Map(manifest.options.map((option) => [option.id, option]))
 
-  // What is on show. A design this file does not know (a member's AI design, drawn by a
-  // later task) has no layer here.
+  // What is on show: a standard design from the manifest, or an AI design from the spot's own list.
+  // The preview of a ready job takes the place of what is on show in its spot.
   const layers = []
   let swapOption = null
   let swapSpotId = null
   for (const spot of yardScene.spots) {
+    if (aiPreview && aiPreview.spotId === spot.spotId) {
+      layers.push({ spotId: spot.spotId, ai: aiPreview, fresh: true })
+      continue
+    }
     const option = spot.equipped ? optionsById.get(spot.equipped) : null
-    if (!option) continue
+    if (!option) {
+      const ai = spot.equipped ? spot.aiDesigns?.find((design) => design.ref === spot.equipped) : null
+      if (ai) layers.push({ spotId: spot.spotId, ai, fresh: false })
+      continue
+    }
     if (option.mode === 'swap') {
       swapOption = option
       swapSpotId = spot.spotId
@@ -120,13 +149,17 @@ export default function Scene({
   const stacking = new Map(byArea.map(({ spot }, rank) => [spot.spotId, rank + 1]))
 
   const revealing = hotspots.find(({ spot }) => spot.spotId === revealSpotId) ?? null
+  const waiting = hotspots.find(({ spot }) => spot.spotId === waitingSpotId) ?? null
   // Nothing moves under reduced motion: <Reveal> then ends the reveal at once.
   const animateReveal = revealing !== null && !reducedMotion
 
   const swayable = new Set(AMBIENT.swaySpots)
+  // An AI layer is the whole canvas, so a sway about its bottom middle would swing the whole picture:
+  // it stands still.
   const loops = ambientLoops(
     scene.id,
-    layers.filter((layer) => swayable.has(layer.spotId)).map((layer) => layer.spotId),
+    layers.filter((layer) => swayable.has(layer.spotId) && !layer.ai).map((layer) => layer.spotId),
+    waiting ? 1 : 0,
   )
   const swaying = new Set(loops.filter((loop) => loop.kind === 'sway').map((loop) => loop.spotId))
   const clouds = loops.filter((loop) => loop.kind === 'cloud')
@@ -221,7 +254,18 @@ export default function Scene({
           </div>
         )}
 
-        {layers.map(({ spotId, option }) => {
+        {layers.map(({ spotId, option, ai, fresh }) => {
+          if (ai) {
+            return (
+              <AiArt
+                key={ai.ref}
+                files={ai.files}
+                sizes={sizesFor(SCENE_CANVAS.w)}
+                className={`yard-layer yard-layer--ai${fresh ? ' yard-layer--fresh' : ''}`}
+                style={{ left: 0, top: 0, width: '100%' }}
+              />
+            )
+          }
           const placed = placementOf(placements, option)
           // A layer that is being revealed does not sway: both would animate its transform.
           const classes =
@@ -245,6 +289,21 @@ export default function Scene({
           )
         })}
 
+        {waiting && (
+          <div
+            className="yard-ai-glow yard-loop"
+            aria-hidden="true"
+            style={{
+              left: pct(waiting.box.x, SCENE_CANVAS.w),
+              top: pct(waiting.box.y, SCENE_CANVAS.h),
+              width: pct(waiting.box.w, SCENE_CANVAS.w),
+              height: pct(waiting.box.h, SCENE_CANVAS.h),
+            }}
+          >
+            <span className="yard-ai-glow-mark">✨</span>
+          </div>
+        )}
+
         {revealing && (
           <Reveal key={revealSpotId} spotId={revealSpotId} box={revealing.box} paused={still} onDone={onRevealDone} />
         )}
@@ -260,7 +319,7 @@ export default function Scene({
               className="yard-hotspot"
               data-state={state}
               data-spot-id={spot.spotId}
-              aria-label={hotspotLabel(spot, config, shown)}
+              aria-label={hotspotLabel(spot, config, shown, spot.spotId === waitingSpotId)}
               style={{
                 left: pct(box.x + box.w / 2, SCENE_CANVAS.w),
                 top: pct(box.y + box.h / 2, SCENE_CANVAS.h),

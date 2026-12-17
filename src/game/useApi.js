@@ -6,7 +6,7 @@ import { api } from '../api'
 // on show, and every change goes through a helper here that stores the server's answer
 // ({ ...yard, me }). The server decides everything; the helpers only send intents.
 //
-//   const { me, yard, pending, loading, fetching, error, busy, refresh, show, pick, buy, equip, markRevealed } = useApi()
+//   const { me, yard, pending, loading, fetching, error, busy, refresh, show, pick, buy, equip, act, markRevealed } = useApi()
 //
 // `fetching` is true while any request to the server is under way.
 // `refresh()` refetches the member and the yard on show; `show(house)` fetches another house's
@@ -17,6 +17,9 @@ import { api } from '../api'
 // `newSpots`), for the house on show and, after a refetch, for every other house the member
 // can decorate, so that a spot unlocked in a house that is not on show is not missed.
 //
+// `act(path, body)` is a change that is not the yard's own (the gallery's hide, or "Use in yard" for a
+// design in another house): it posts, then fetches the yard on show again instead of showing the answer.
+//
 // The change helpers return { ok: true }, { ok: false, error } (error is { status, error, code }), or
 // { ok: false, ignored: true } for a change started while another was still under way. The
 // caller decides what to say. After a refusal the state is refetched, because the
@@ -26,9 +29,13 @@ const houseRank = (houseId) => HOUSES.findIndex((house) => house.id === houseId)
 
 // A short sentence for a failed load.
 export function describeError(error) {
-  if (error?.error) return `The server said: ${error.error}.`
+  if (error?.status && error?.error) return `The server said: ${error.error}.`
   return 'The server did not answer. Is it running?'
 }
+
+// Told to the page whenever the member is fetched or changed (detail: the `me` of the answer), so
+// parts of the app outside the game (the header's available points) stay in step with it.
+export const ME_CHANGED = 'dh:me-changed'
 
 // A friendly sentence for a refused or failed action. `cost` is the price of what was
 // being bought, for the "not enough blooms" case.
@@ -62,6 +69,7 @@ export function useApi() {
     used.current = ticket
     shownHouse.current = next.yard.house
     knownHouse.current = next.me.house
+    window.dispatchEvent(new CustomEvent(ME_CHANGED, { detail: next.me }))
     // Houses not fetched this time keep what was last known about them.
     setData((previous) => ({ ...next, pending: { ...previous.pending, ...next.pending } }))
     setError(null)
@@ -128,10 +136,15 @@ export function useApi() {
   )
 
   const send = useCallback(
-    (path, body) =>
+    (path, body, { refetch = false } = {}) =>
       track(async () => {
         const ticket = ++issued.current
         try {
+          if (refetch) {
+            await api.post(path, body)
+            await fetchAll()
+            return { ok: true }
+          }
           const { me, ...yard } = await api.post(path, body)
           accept(ticket, { me, yard, pending: { [yard.house]: yard.newSpots } })
           return { ok: true }
@@ -145,12 +158,12 @@ export function useApi() {
 
   // Changes the member's designs, one at a time: a second tap while one is under way is ignored.
   const change = useCallback(
-    async (path, body) => {
+    async (path, body, options) => {
       if (busyRef.current) return { ok: false, ignored: true } // a second tap on the way
       busyRef.current = true
       setBusy(true)
       try {
-        return await send(path, body)
+        return await send(path, body, options)
       } finally {
         busyRef.current = false
         setBusy(false)
@@ -162,6 +175,7 @@ export function useApi() {
   const pick = useCallback((spotId, optionId) => change('/api/yard/pick', { spotId, optionId }), [change])
   const buy = useCallback((optionId) => change('/api/yard/buy', { optionId }), [change])
   const equip = useCallback((spotId, designRef) => change('/api/yard/equip', { spotId, designRef }), [change])
+  const act = useCallback((path, body) => change(path, body, { refetch: true }), [change])
   // The reveal has played. It is not "busy" work: it must never be dropped.
   const markRevealed = useCallback((spotId) => send('/api/yard/revealed', { spotId }), [send])
 
@@ -178,6 +192,7 @@ export function useApi() {
     pick,
     buy,
     equip,
+    act,
     markRevealed,
   }
 }

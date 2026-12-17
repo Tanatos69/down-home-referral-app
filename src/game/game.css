@@ -13,6 +13,36 @@
   font-size: 22px;
 }
 
+.yard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+
+.exterior-game .yard-head h2 {
+  margin: 0;
+}
+
+.yard-gallery-button {
+  min-height: max(var(--hit-min), 36px);
+  padding: 6px 16px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.yard-gallery-button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #fff;
+}
+
 .yard-note {
   display: grid;
   place-items: center;
@@ -219,6 +249,50 @@
 .yard-layer img {
   user-select: none;
   -webkit-user-drag: none;
+}
+
+/* An AI design is the whole canvas, drawn at the scene's origin. A design that has just been
+   shown as a preview fades in (opacity only). */
+.yard-layer--ai {
+  pointer-events: none;
+}
+
+.yard-layer--fresh {
+  animation: yard-fresh 0.5s ease-out both;
+}
+
+@keyframes yard-fresh {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The placeholder on a spot whose design is being made: a soft glow that breathes (opacity only,
+   it is one of the scene's ambient loops, so it stands still with the rest and under reduced
+   motion). At rest it is a steady glow. It never takes taps: the spot's button is above it. */
+.yard-ai-glow {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 200, 0.92) 0%, rgba(255, 226, 150, 0.55) 45%, rgba(255, 226, 150, 0) 72%);
+  opacity: 0.8;
+  pointer-events: none;
+  animation: yard-ai-glow 2.4s ease-in-out infinite alternate;
+}
+
+.yard-ai-glow-mark {
+  font-size: clamp(18px, 3vw, 34px);
+  line-height: 1;
+}
+
+@keyframes yard-ai-glow {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.95;
+  }
 }
 
 /* Paper grain: one small noise tile (SVG feTurbulence, no image file), multiplied over the scene. */
@@ -749,6 +823,246 @@
   white-space: normal;
 }
 
+.yard-action--create:not([aria-disabled='true']) {
+  border-color: var(--navy);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+
+/* ---- AI designs: the tag, the "Create a new one" panel ---- */
+
+.yard-ai-tag {
+  justify-self: start;
+  padding: 0 8px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.yard-ai-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 17px;
+}
+
+.yard-ai-groups {
+  display: grid;
+  gap: 12px;
+}
+
+.yard-ai-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.yard-ai-group legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.yard-ai-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A chip you choose: pressed = chosen. */
+.yard-pick {
+  min-height: max(var(--hit-min), 36px);
+  padding: 6px 14px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.yard-pick[aria-pressed='true'] {
+  background: var(--navy);
+  color: #fff;
+}
+
+.yard-pick:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #fff;
+}
+
+.yard-ai-submit {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.yard-ai-submit p {
+  margin: 0;
+}
+
+.yard-ai-main,
+.yard-ai-back {
+  width: 100%;
+  min-height: max(var(--hit-min), 40px);
+  white-space: normal;
+}
+
+/* A decorative bar that fills as the job moves on (the live region says it in words). */
+.yard-ai-progress {
+  height: 8px;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--tan);
+  border-radius: 999px;
+  background: var(--cream-deep);
+}
+
+.yard-ai-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #1f7a35;
+  transform-origin: left center;
+  transition: transform 0.4s ease-out;
+}
+
+/* The banner under the yard: a design is being made, or is ready, and its panel is closed. */
+.yard-ai-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--tan);
+  border-left: 4px solid var(--navy);
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--navy);
+}
+
+.yard-ai-banner[data-state='ready'] {
+  border-left-color: var(--green);
+}
+
+.yard-ai-banner p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ---- The gallery: a wide panel with a grid of cards ---- */
+
+.yard-panel--wide {
+  width: min(720px, 100vw);
+}
+
+.yard-gheading {
+  margin: 12px 0 8px;
+  font: 700 15px/1.2 var(--sans);
+}
+
+.yard-ggrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yard-gcard {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  grid-template-areas:
+    'thumb text'
+    'acts acts';
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--cream);
+}
+
+.yard-gcard--blooming {
+  border-style: dashed;
+  border-color: var(--tan);
+}
+
+.yard-gthumb {
+  display: grid;
+  grid-area: thumb;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--cream-deep);
+}
+
+.yard-gthumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The "Blooming…" card's picture: the yard's soft glow, standing still. */
+.yard-gbloom {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at center, rgba(255, 226, 150, 0.95) 0%, rgba(255, 226, 150, 0) 70%);
+}
+
+.yard-gtext {
+  display: grid;
+  grid-area: text;
+  gap: 2px;
+  min-width: 0;
+}
+
+.yard-gid {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.yard-gactions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: acts;
+  gap: 8px;
+}
+
+.yard-gactions .yard-action {
+  flex: 1 1 96px;
+}
+
+.yard-gconfirm {
+  display: grid;
+  grid-area: acts;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.yard-action--danger {
+  border-color: var(--alert);
+  background: var(--alert);
+  color: #fff; /* 5.4:1 */
+}
+
 /* ---- The fog: over a house not reached yet, and lifting the first time its yard is seen ---- */
 
 /* Soft banks of mist (radial gradients, no filter) over a wash. In the fog view they stand still.
@@ -1094,6 +1408,23 @@
     width: 56px;
     height: 56px;
   }
+
+  /* The chip lists are long for a short sheet: the Create button stays in reach at the bottom. */
+  .yard-ai .yard-ai-submit {
+    position: sticky;
+    bottom: 0;
+    margin: 12px 0 0;
+    padding: 10px 0 12px;
+    background: var(--card);
+  }
+
+  .yard-ggrid {
+    grid-template-columns: 1fr;
+  }
+
+  .yard-panel--wide {
+    width: auto;
+  }
 }
 
 /* Reduced motion: no loops at all. The pictures stay as they are at rest. */
@@ -1103,14 +1434,17 @@
   .yard-fog-bank,
   .yard-meter-fill,
   .yard-layer--reveal,
+  .yard-layer--fresh,
   .yard-base--reveal,
   .yard-stage--push,
   .yard-dust-puff,
+  .yard-ai-glow,
   .yard-panel {
     animation: none;
   }
 
-  .yard-meter-fill {
+  .yard-meter-fill,
+  .yard-ai-progress-fill {
     transition: none;
   }
 
