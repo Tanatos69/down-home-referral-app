@@ -2,7 +2,9 @@
 -- Applied on every start, so every statement is idempotent (create ... if not exists).
 -- This POC has no migrations: "create table if not exists" never changes a table that
 -- already exists. After editing a table here, delete server/data.db; the next start
--- recreates it (and re-seeds the mock member).
+-- recreates it (and re-seeds the mock member). The one exception: a column added to a table
+-- that shipped before it is also listed in ADDED_COLUMNS (server/db/index.js), which adds it
+-- to an existing data.db on start, so the database of a running demo keeps working.
 -- Times are UTC text from sqlite's datetime('now'). "Game days" (YYYY-MM-DD, GAME_TZ plus
 -- the user's day_offset) are stored as plain text next to the rows they gate.
 
@@ -84,12 +86,17 @@ create table if not exists ai_designs (
   owner_id   integer not null references users (id),
   spot_id    text    not null,
   sha256     text    not null,
-  files      text    not null,        -- JSON: stored file names
-  params     text    not null,        -- JSON: chips, prompt, mode
+  files      text    not null,        -- JSON: stored file names (finalize's `files`)
+  params     text    not null,        -- JSON: chips, prompt, mode, box, baseRef, attempts
   hidden     integer not null default 0,
   created_at text    not null default (datetime('now'))
 );
 
+-- One AI generation. status: queued, sending, painting, finishing, fitting, then ready or
+-- failed. A paid job (retry_of null) holds points; a free retry (retry_of = the paid job) holds
+-- none. game_day: the member's game day when it was created (the daily limit counts it).
+-- base_ref: the design that was restyled (what was on show then). error: a short code.
+-- refunded: the held points were released. Added later (ADDED_COLUMNS): game_day, base_ref.
 create table if not exists ai_jobs (
   id              text    primary key,
   user_id         integer not null references users (id),
@@ -102,6 +109,8 @@ create table if not exists ai_jobs (
   design_id       integer references ai_designs (id),
   error           text,
   refunded        integer not null default 0,
+  game_day        text,
+  base_ref        text,
   created_at      text    not null default (datetime('now')),
   updated_at      text    not null default (datetime('now')),
   unique (user_id, idempotency_key)

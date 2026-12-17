@@ -245,7 +245,7 @@ test('a failure in the middle of an unlock rolls back the credit, the points and
 test('a new member sees an empty Cottage and a meter at 3 of 15', () => {
   const db = openDb(':memory:')
   const yard = getYard(db, 1, 'cottage')
-  const empty = { unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false }
+  const empty = { unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false, aiDesigns: [] }
   assert.deepEqual(yard, {
     house: 'cottage',
     locked: false,
@@ -275,6 +275,7 @@ test('a freshly unlocked spot is a new spot until it is revealed', () => {
     equipped: null,
     owned: [],
     canCreate: false,
+    aiDesigns: [],
   })
   assert.deepEqual(yard.meter, { blooms: 0, nextCost: 20 })
 
@@ -303,7 +304,7 @@ test('a house above the member shows its scenes and spot ids but nothing about o
   for (const spot of [...farmhouse.scenes, ...manor.scenes, ...estate.scenes].flatMap((scene) => scene.spots)) {
     assert.deepEqual(
       { ...spot, spotId: undefined },
-      { spotId: undefined, unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false },
+      { spotId: undefined, unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false, aiDesigns: [] },
     )
   }
   assert.deepEqual(farmhouse.meter, { blooms: 3, nextCost: 15 }) // the meter does not depend on the house viewed

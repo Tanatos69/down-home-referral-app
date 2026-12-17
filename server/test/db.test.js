@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../app.js'
-import { PER_USER_TABLES, openDb, transaction } from '../db/index.js'
+import { DatabaseSync } from 'node:sqlite'
+import { PER_USER_TABLES, ensureColumn, openDb, transaction } from '../db/index.js'
 import { recordOrder } from '../domain/points.js'
 
 const TABLES = [
@@ -209,4 +210,62 @@ test('GET /api/health still works', async (t) => {
   assert.equal(body.server, 'ok')
   assert.equal(body.database, 'ok')
   assert.equal(typeof body.sqlite, 'string')
+})
+
+// An ai_jobs table as it was before game_day and base_ref were added, with a job in it.
+function oldDatabase(file) {
+  const old = new DatabaseSync(file)
+  old.exec(`
+    create table ai_jobs (
+      id              text    primary key,
+      user_id         integer not null,
+      spot_id         text    not null,
+      idempotency_key text    not null,
+      status          text    not null default 'queued',
+      chips           text    not null default '{}',
+      retry_of        text,
+      hold_id         integer,
+      design_id       integer,
+      error           text,
+      refunded        integer not null default 0,
+      created_at      text    not null default (datetime('now')),
+      updated_at      text    not null default (datetime('now')),
+      unique (user_id, idempotency_key)
+    );
+    insert into ai_jobs (id, user_id, spot_id, idempotency_key, status) values ('old-job', 1, 'cottage-path', 'old-key', 'failed');
+  `)
+  old.close()
+}
+
+const columnsOf = (db, table) => db.prepare(`pragma table_info(${table})`).all().map((column) => column.name)
+
+test('openDb adds game_day and base_ref to an ai_jobs table that was created without them, keeping its rows', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'referral-db-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'old.db')
+  oldDatabase(file)
+
+  const db = openDb(file)
+  assert.ok(columnsOf(db, 'ai_jobs').includes('game_day'))
+  assert.ok(columnsOf(db, 'ai_jobs').includes('base_ref'))
+  const old = db.prepare("select id, status, game_day, base_ref from ai_jobs where id = 'old-job'").get()
+  assert.deepEqual({ ...old }, { id: 'old-job', status: 'failed', game_day: null, base_ref: null })
+  db.prepare("update ai_jobs set game_day = '2026-12-17' where id = 'old-job'").run() // the column works
+  db.close()
+
+  // Opening it again changes nothing and does not fail on the columns that are already there.
+  const again = openDb(file)
+  t.after(() => again.close())
+  assert.equal(columnsOf(again, 'ai_jobs').filter((name) => name === 'game_day').length, 1)
+  assert.equal(again.prepare("select game_day from ai_jobs where id = 'old-job'").get().game_day, '2026-12-17')
+})
+
+test('a new database has the columns from schema.sql, and ensureColumn is idempotent', () => {
+  const db = openDb(':memory:')
+  assert.ok(columnsOf(db, 'ai_jobs').includes('game_day'))
+  assert.ok(columnsOf(db, 'ai_jobs').includes('base_ref'))
+  ensureColumn(db, 'ai_jobs', 'game_day', 'text')
+  ensureColumn(db, 'ai_jobs', 'extra_for_test', 'integer')
+  ensureColumn(db, 'ai_jobs', 'extra_for_test', 'integer')
+  assert.equal(columnsOf(db, 'ai_jobs').filter((name) => name === 'extra_for_test').length, 1)
 })

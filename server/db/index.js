@@ -23,6 +23,20 @@ export const PER_USER_TABLES = [
   ['events', 'user_id'],
 ]
 
+// Columns added to a table after it first shipped. `create table if not exists` leaves an
+// existing table alone, so openDb adds these to a data.db that predates them. Keep each
+// column in schema.sql too, for a new database.
+const ADDED_COLUMNS = [
+  ['ai_jobs', 'game_day', 'text'],
+  ['ai_jobs', 'base_ref', 'text'],
+]
+
+// Adds `column` to `table` unless it is already there. Names are code, never user input.
+export function ensureColumn(db, table, column, definition) {
+  const present = db.prepare(`pragma table_info(${table})`).all().some((existing) => existing.name === column)
+  if (!present) db.exec(`alter table ${table} add column ${column} ${definition}`)
+}
+
 // Runs `fn` as one unit: all its writes happen or none do. Returns what `fn` returns.
 // Called inside an open transaction it just runs `fn`, and the outer one decides.
 export function transaction(db, fn) {
@@ -70,6 +84,7 @@ function insertSeedUser(db) {
 export function openDb(file = process.env.DB_FILE ?? 'data.db') {
   const db = new DatabaseSync(file)
   db.exec(schema)
+  for (const [table, column, definition] of ADDED_COLUMNS) ensureColumn(db, table, column, definition)
   transaction(db, () => insertSeedUser(db))
   return db
 }

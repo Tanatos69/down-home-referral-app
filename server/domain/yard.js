@@ -4,9 +4,11 @@
 // costs and who may do what, the client only sends intents.
 //
 // A design is referred to by `design_ref`: a standard option id ('cottage-path-1') or, for
-// the member's own AI designs (Task 4.3), an ai_designs id. Lists of designs are generic.
+// the member's own AI designs, 'ai:<ulid>' (domain/aiDesigns.js). `owned` and `equipped` hold
+// those refs as plain strings; `aiDesigns` adds what the client needs to draw the AI ones.
 import { HOUSES, OTHER_DESIGN_COST, SCENES, SPOTS } from '../../shared/game.config.js'
 import { transaction } from '../db/index.js'
+import { aiDesignRows, designView, isAiRef, isHiddenAiRef } from './aiDesigns.js'
 import { nextSpot, spendBlooms } from './blooms.js'
 import { equipDesign, ownDesign } from './designs.js'
 import { GameError } from './errors.js'
@@ -57,14 +59,27 @@ export function getYard(db, userId, house) {
       .all(userId)
       .map((row) => [row.spot_id, row.design_ref]),
   )
+  // AI designs the member made: the visible ones by spot, and the hidden refs, which are
+  // not owned or on show as far as the yard is concerned.
+  const aiDesigns = new Map()
+  const hiddenRefs = new Set()
+  for (const row of aiDesignRows(db, userId)) {
+    const view = designView(row)
+    if (row.hidden === 1) hiddenRefs.add(view.ref)
+    else aiDesigns.set(row.spot_id, [...(aiDesigns.get(row.spot_id) ?? []), view])
+  }
   const owned = new Map()
   for (const row of db.prepare('select spot_id, design_ref from owned_designs where user_id = ? order by rowid').all(userId)) {
+    if (hiddenRefs.has(row.design_ref)) continue
     owned.set(row.spot_id, [...(owned.get(row.spot_id) ?? []), row.design_ref])
   }
 
   const spotView = (spot) => {
-    if (locked) return { spotId: spot.id, unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false }
-    const equippedDesign = equipped.get(spot.id) ?? null
+    if (locked) {
+      return { spotId: spot.id, unlocked: false, revealed: false, equipped: null, owned: [], canCreate: false, aiDesigns: [] }
+    }
+    const shown = equipped.get(spot.id) ?? null
+    const equippedDesign = hiddenRefs.has(shown) ? null : shown
     return {
       spotId: spot.id,
       unlocked: unlockedSpots.has(spot.id),
@@ -73,6 +88,7 @@ export function getYard(db, userId, house) {
       owned: owned.get(spot.id) ?? [],
       // AI "Create" restyles the equipped design. The Estate Court swaps the whole scene, so it has none.
       canCreate: equippedDesign !== null && spot.mode !== 'swap',
+      aiDesigns: aiDesigns.get(spot.id) ?? [],
     }
   }
 
@@ -132,7 +148,9 @@ export function buyDesign(db, userId, optionId) {
 }
 
 // Puts a design the member owns for this spot on show. Equipping what is already on
-// show changes nothing.
+// show changes nothing. Putting an AI design on show (the member keeps it) also logs ai_keep,
+// with firstTime false when it had been on show before; a hidden AI design is refused (409,
+// DESIGN_HIDDEN).
 export function equip(db, userId, spotId, designRef) {
   const spot = getSpot(spotId)
   if (typeof designRef !== 'string') throw new GameError('designRef must be a string')
@@ -144,12 +162,16 @@ export function equip(db, userId, spotId, designRef) {
       .prepare('select 1 from owned_designs where user_id = ? and spot_id = ? and design_ref = ?')
       .get(userId, spot.id, designRef)
     if (!owned) throw new GameError('You do not have this design for this spot', 409)
+    if (isHiddenAiRef(db, userId, designRef)) throw new GameError('This design is hidden', 409, 'DESIGN_HIDDEN')
 
     const current = db.prepare('select design_ref from equipped where user_id = ? and spot_id = ?').get(userId, spot.id)
     const from = current?.design_ref ?? null
     if (from === designRef) return
+    const wasShownBefore =
+      db.prepare('select ever_equipped from owned_designs where user_id = ? and design_ref = ?').get(userId, designRef).ever_equipped === 1
     equipDesign(db, userId, spot.id, designRef)
     logEvent(db, userId, 'design_swap', { spotId: spot.id, designRef, from })
+    if (isAiRef(designRef)) logEvent(db, userId, 'ai_keep', { spotId: spot.id, designRef, firstTime: !wasShownBefore })
   })
 }
 
