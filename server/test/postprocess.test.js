@@ -3,7 +3,7 @@
 // picture is made here with sharp. `finalize` writes into a temp folder that is removed at the end.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
@@ -166,6 +166,24 @@ describe('keyMagenta', () => {
   })
 })
 
+describe('keyMagenta and the configured transparentMaxAlpha', () => {
+  test('an edge pixel whose alpha is within transparentMaxAlpha counts as clear and is not feathered', async (t) => {
+    const original = POSTPROCESS.transparentMaxAlpha
+    t.after(() => {
+      POSTPROCESS.transparentMaxAlpha = original
+    })
+    // Green square on magenta with one nearly clear pixel (alpha 6) at the square's edge.
+    const picture = await draw(20, 20, (x, y) => {
+      if (x === 5 && y === 10) return [...GREEN, 6]
+      return x >= 5 && x < 15 && y >= 5 && y < 15 ? GREEN : MAGENTA
+    })
+    POSTPROCESS.transparentMaxAlpha = 0
+    assert.equal(pixelAt(await read(await keyMagenta(picture)), 5, 10)[3], 3) // 6 x 0.5: feathered
+    POSTPROCESS.transparentMaxAlpha = 10
+    assert.equal(pixelAt(await read(await keyMagenta(picture)), 5, 10)[3], 6) // clear enough: left alone
+  })
+})
+
 describe('rejectIfBad', () => {
   test('throws OPAQUE for an opaque white picture (a solid answer to a transparent request)', async () => {
     await assert.rejects(rejectIfBad(OPAQUE_WHITE), (error) => {
@@ -259,6 +277,17 @@ describe('fitToBox', () => {
     assert.deepEqual(await alphaBox(await fitToBox(speck, BOX, canvas)), await alphaBox(await fitToBox(clean, BOX, canvas)))
   })
 
+  test('throws OPAQUE for a picture with no useful transparency instead of placing a solid box', async () => {
+    await assert.rejects(fitToBox(OPAQUE_WHITE, BOX, canvas), (error) => {
+      assert.ok(error instanceof PostprocessError)
+      assert.equal(error.code, 'OPAQUE')
+      return true
+    })
+    await assert.rejects(fitToBox(ON_MAGENTA, BOX, canvas), { code: 'OPAQUE' }) // a magenta sheet never keyed
+    const solidWithAlpha = await draw(20, 20, () => [...GREEN, 255])
+    await assert.rejects(fitToBox(solidWithAlpha, BOX, canvas), { code: 'OPAQUE' })
+  })
+
   test('rejects a blank picture and a box that is not on the canvas', async () => {
     const clear = await draw(20, 20, () => CLEAR)
     await assert.rejects(fitToBox(clear, BOX, canvas), { code: 'BLANK' })
@@ -271,19 +300,31 @@ describe('finalize', () => {
   const root = mkdtempSync(join(tmpdir(), 'dh-finalize-'))
   after(() => rmSync(root, { recursive: true, force: true }))
 
-  // A canvas-sized picture, as the job runner passes in after fitToBox.
-  const canvasPicture = () => fitToBox(TRANSPARENT, { x: 500, y: 200, w: 500, h: 600 }, POSTPROCESS.canvas)
+  // What the job runner passes in: the generator's answer (`raw`, before keying and fitting) and
+  // the fitted full-canvas layer. The raw bytes differ per call so each test gets its own folder.
+  const BOX = { x: 500, y: 200, w: 500, h: 600 }
+  const rawPicture = (seed = 1) => sharp(TRANSPARENT).modulate({ hue: seed * 20 }).png().toBuffer()
+  const layerOf = (raw, box = BOX) => fitToBox(raw, box, POSTPROCESS.canvas)
 
-  test('stores the original under its sha256 with the resized copies and the thumbnail', async () => {
+  test('names the folder by the sha256 of the raw answer and keeps raw, layer, resized copies and a thumbnail', async () => {
     const dir = join(root, 'first')
-    const png = await canvasPicture()
-    const { sha256, files } = await finalize(png, { dir })
+    const raw = await rawPicture(1)
+    const layer = await layerOf(raw)
+    const { sha256, files } = await finalize({ raw, layer }, { dir })
 
-    assert.equal(sha256, createHash('sha256').update(png).digest('hex'))
-    assert.deepEqual(files, { png: 'original.png', webp1024: '1024.webp', webp1536: '1536.webp', thumb: 'thumb.webp' })
-    assert.deepEqual(readFileSync(join(dir, sha256, files.png)), png)
+    assert.equal(sha256, createHash('sha256').update(raw).digest('hex'))
+    assert.notEqual(sha256, createHash('sha256').update(layer).digest('hex'))
+    assert.deepEqual(files, {
+      original: 'original.png',
+      layer: 'layer.png',
+      webp1024: '1024.webp',
+      webp1536: '1536.webp',
+      thumb: 'thumb.webp',
+    })
+    assert.deepEqual(readFileSync(join(dir, sha256, files.original)), raw)
+    assert.deepEqual(readFileSync(join(dir, sha256, files.layer)), layer)
 
-    for (const [key, width] of [['webp1024', 1024], ['webp1536', 1536], ['thumb', POSTPROCESS.webp.thumbWidth]]) {
+    for (const [key, width] of [['webp1024', 1024], ['webp1536', 1536]]) {
       const meta = await sharp(join(dir, sha256, files[key])).metadata()
       assert.equal(meta.format, 'webp', key)
       assert.equal(meta.width, width, key)
@@ -295,16 +336,37 @@ describe('finalize', () => {
     assert.equal(pixelAt(copy, 0, 0)[3], 0)
   })
 
-  test('is a no-op for the same picture: same answer, the original is not rewritten, a missing copy is restored', async () => {
+  test('the thumbnail is the trimmed object, not the whole canvas', async () => {
+    const dir = join(root, 'thumb')
+    const raw = await rawPicture(2)
+    const layer = await layerOf(raw, { x: 300, y: 100, w: 300, h: 700 }) // a tall, narrow box
+    const { sha256, files } = await finalize({ raw, layer }, { dir })
+
+    const object = await alphaBox(layer, POSTPROCESS.trimMinAlpha)
+    const objectRatio = (object.x1 - object.x0 + 1) / (object.y1 - object.y0 + 1)
+    const thumb = await sharp(join(dir, sha256, files.thumb)).metadata()
+    assert.equal(thumb.format, 'webp')
+    assert.equal(thumb.hasAlpha, true)
+    assert.ok(Math.max(thumb.width, thumb.height) <= POSTPROCESS.webp.thumbWidth, `${thumb.width} x ${thumb.height}`)
+    assert.ok(Math.abs(thumb.width / thumb.height - objectRatio) < 0.05, `thumb ratio ${thumb.width / thumb.height}, object ${objectRatio}`)
+    assert.ok(thumb.width / thumb.height < 1.2, 'not the 3:2 canvas')
+    // The object fills the thumbnail: its edges are not empty margins.
+    const inside = await alphaBox(join(dir, sha256, files.thumb), POSTPROCESS.trimMinAlpha)
+    assert.ok(inside.x1 - inside.x0 + 1 >= thumb.width - 4, 'object does not fill the width')
+    assert.ok(inside.y1 - inside.y0 + 1 >= thumb.height - 4, 'object does not fill the height')
+  })
+
+  test('is a no-op for the same answer: same result, the original is not rewritten, a missing copy is restored', async () => {
     const dir = join(root, 'again')
-    const png = await canvasPicture()
-    const first = await finalize(png, { dir })
-    const original = join(dir, first.sha256, first.files.png)
+    const raw = await rawPicture(3)
+    const layer = await layerOf(raw)
+    const first = await finalize({ raw, layer }, { dir })
+    const original = join(dir, first.sha256, first.files.original)
     const before = statSync(original)
     await new Promise((resolveWait) => setTimeout(resolveWait, 25))
     unlinkSync(join(dir, first.sha256, first.files.thumb))
 
-    const second = await finalize(png, { dir })
+    const second = await finalize({ raw, layer }, { dir })
     assert.deepEqual(second, first)
     const after = statSync(original)
     assert.equal(after.mtimeMs, before.mtimeMs)
@@ -312,20 +374,26 @@ describe('finalize', () => {
     assert.equal(existsSync(join(dir, first.sha256, first.files.thumb)), true)
   })
 
-  test('never overwrites an original that is already there', async () => {
+  test('never overwrites an original that is already there, even with different bytes', async () => {
     const dir = join(root, 'keep')
-    const png = await canvasPicture()
-    const { sha256 } = await finalize(png, { dir })
-    const original = join(dir, sha256, 'original.png')
-    const bytes = readFileSync(original)
-    await finalize(png, { dir })
-    assert.deepEqual(readFileSync(original), bytes)
+    const raw = await rawPicture(4)
+    const layer = await layerOf(raw)
+    const sha256 = createHash('sha256').update(raw).digest('hex')
+    mkdirSync(join(dir, sha256), { recursive: true })
+    const planted = Buffer.from('these bytes were here first')
+    writeFileSync(join(dir, sha256, 'original.png'), planted)
+
+    await finalize({ raw, layer }, { dir })
+    assert.deepEqual(readFileSync(join(dir, sha256, 'original.png')), planted)
+    assert.equal(existsSync(join(dir, sha256, 'layer.png')), true) // the rest is still written
   })
 
-  test('different pictures get different folders', async () => {
+  test('different answers get different folders', async () => {
     const dir = join(root, 'two')
-    const a = await finalize(await canvasPicture(), { dir })
-    const b = await finalize(await fitToBox(TRANSPARENT, { x: 100, y: 100, w: 300, h: 300 }, POSTPROCESS.canvas), { dir })
+    const rawA = await rawPicture(5)
+    const rawB = await rawPicture(6)
+    const a = await finalize({ raw: rawA, layer: await layerOf(rawA) }, { dir })
+    const b = await finalize({ raw: rawB, layer: await layerOf(rawB, { x: 100, y: 100, w: 300, h: 300 }) }, { dir })
     assert.notEqual(a.sha256, b.sha256)
     assert.equal(existsSync(join(dir, b.sha256, 'original.png')), true)
   })
@@ -343,7 +411,6 @@ describe('the whole clean-up, as the job runner will chain it', () => {
     assert.equal(await hasUsefulAlpha(TRANSPARENT), true)
     await rejectIfBad(TRANSPARENT)
     const fitted = await fitToBox(TRANSPARENT, BOX, canvas)
-    await rejectIfBad(fitted)
     assert.equal((await sharp(fitted).metadata()).width, canvas.w)
   })
 

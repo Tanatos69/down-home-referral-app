@@ -12,7 +12,7 @@ import * as gameConfig from '../../shared/game.config.js'
 import { AI_CREATE_LABEL, AI_RULES, CHIPS, SPOT_AI } from '../../shared/ai.config.js'
 import { mockGenerate } from '../ai/mock.js'
 import { buildRemixPrompt } from '../ai/prompt.js'
-import { generateImage, resolveApiKey, safetyIdentifier } from '../ai/seedream.js'
+import { SeedreamError, generateImage, resolveApiKey, safetyIdentifier } from '../ai/seedream.js'
 
 const KEY = 'ark-secret-key-0123456789'
 const PNG_PREFIX = 'data:image/png;base64,'
@@ -58,7 +58,7 @@ async function failure(reply, options = {}) {
   const { fetchImpl } = stubFetch(reply)
   const error = await generateImage(
     { prompt: 'p', images: [], background: 'transparent', size: '1536x1024' },
-    { fetchImpl, apiKey: KEY, ...options },
+    { fetchImpl, apiKey: KEY, userId: 1, ...options },
   ).then(
     () => assert.fail('expected generateImage to throw'),
     (e) => e,
@@ -135,7 +135,7 @@ test('an opaque request leaves the background field out, and a call without refe
   const { fetchImpl, calls } = stubFetch(reply)
   const result = await generateImage(
     { prompt: 'p', images: [], background: 'opaque', size: '1536x1024' },
-    { fetchImpl, apiKey: KEY },
+    { fetchImpl, apiKey: KEY, userId: 1 },
   )
   assert.equal('background' in calls[0].body, false)
   assert.equal('image' in calls[0].body, false)
@@ -146,7 +146,7 @@ test('an opaque request leaves the background field out, and a call without refe
 test('size defaults to the configured size', async () => {
   const { reply } = await okReply()
   const { fetchImpl, calls } = stubFetch(reply)
-  await generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY })
+  await generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY, userId: 1 })
   assert.equal(calls[0].body.size, AI_RULES.size)
   assert.equal(AI_RULES.size, '1536x1024')
 })
@@ -155,7 +155,7 @@ test('more reference images than Seedream accepts is refused before any call', a
   const { fetchImpl, calls } = stubFetch({ status: 200, body: {} })
   const images = Array.from({ length: AI_RULES.maxReferenceImages + 1 }, () => Buffer.from('x'))
   await assert.rejects(
-    generateImage({ prompt: 'p', images, background: 'transparent' }, { fetchImpl, apiKey: KEY }),
+    generateImage({ prompt: 'p', images, background: 'transparent' }, { fetchImpl, apiKey: KEY, userId: 1 }),
     (e) => e.code === 'TOO_MANY_IMAGES',
   )
   assert.equal(calls.length, 0)
@@ -165,7 +165,7 @@ test('model, endpoint and watermark are read from the environment on every call'
   const { reply } = await okReply()
   const { fetchImpl, calls } = stubFetch(reply)
   const call = () =>
-    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY })
+    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY, userId: 1 })
 
   withEnv(t, { ARK_ENDPOINT: 'https://example.test/v3/images', ARK_MODEL: 'some-other-model', AI_WATERMARK: 'false' })
   await call()
@@ -211,11 +211,27 @@ test('no key anywhere stops the call before the network, without a key in the me
   await assert.rejects(
     generateImage(
       { prompt: 'p', images: [], background: 'transparent' },
-      { fetchImpl, keyFile: join(dir, 'missing') },
+      { fetchImpl, userId: 1, keyFile: join(dir, 'missing') },
     ),
     (e) => e.code === 'NO_API_KEY',
   )
   assert.equal(calls.length, 0)
+})
+
+test('a real call without a user id throws NO_USER before any network call', async () => {
+  const { fetchImpl, calls } = stubFetch({ status: 200, body: {} })
+  for (const userId of [undefined, null]) {
+    await assert.rejects(
+      generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY, userId }),
+      (e) => e instanceof SeedreamError && e.code === 'NO_USER',
+    )
+  }
+  await assert.rejects(
+    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY }),
+    (e) => e.code === 'NO_USER',
+  )
+  assert.equal(calls.length, 0)
+  assert.throws(() => safetyIdentifier(undefined), (e) => e.code === 'NO_USER')
 })
 
 // ---------- generateImage: failures ----------
@@ -268,7 +284,7 @@ test('the key never appears in an error, even when the server or fetch echoes it
   }
   const error = await generateImage(
     { prompt: 'p', images: [], background: 'transparent' },
-    { fetchImpl, apiKey: KEY },
+    { fetchImpl, apiKey: KEY, userId: 1 },
   ).then(
     () => assert.fail('expected a throw'),
     (e) => e,
@@ -282,7 +298,7 @@ test('an aborted or timed-out request maps to TIMEOUT', async () => {
     throw new DOMException('The operation was aborted', 'AbortError')
   }
   await assert.rejects(
-    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY }),
+    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl, apiKey: KEY, userId: 1 }),
     (e) => e.code === 'TIMEOUT',
   )
 
@@ -294,7 +310,69 @@ test('an aborted or timed-out request maps to TIMEOUT', async () => {
   await assert.rejects(
     generateImage(
       { prompt: 'p', images: [], background: 'transparent' },
-      { fetchImpl: hanging, apiKey: KEY, timeoutMs: 20 },
+      { fetchImpl: hanging, apiKey: KEY, userId: 1, timeoutMs: 20 },
+    ),
+    (e) => e.code === 'TIMEOUT',
+  )
+})
+
+test('an abort or timeout while the reply body is being read is TIMEOUT, not BAD_RESPONSE', async () => {
+  // The headers arrive, then the body never does; the stub honours the abort signal like fetch does.
+  const slowBody = async (url, init) => ({
+    ok: true,
+    status: 200,
+    json: () =>
+      new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason))
+      }),
+  })
+  await assert.rejects(
+    generateImage(
+      { prompt: 'p', images: [], background: 'transparent' },
+      { fetchImpl: slowBody, apiKey: KEY, userId: 1, timeoutMs: 20 },
+    ),
+    (e) => e.code === 'TIMEOUT',
+  )
+
+  const controller = new AbortController()
+  const pending = generateImage(
+    { prompt: 'p', images: [], background: 'transparent' },
+    { fetchImpl: slowBody, apiKey: KEY, userId: 1, signal: controller.signal, timeoutMs: 0 },
+  )
+  setTimeout(() => controller.abort(new Error('cancelled by the job runner')), 10)
+  await assert.rejects(pending, (e) => e.code === 'TIMEOUT')
+
+  // A body that is not JSON at all is still a bad reply.
+  const notJson = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token') } })
+  await assert.rejects(
+    generateImage({ prompt: 'p', images: [], background: 'transparent' }, { fetchImpl: notJson, apiKey: KEY, userId: 1 }),
+    (e) => e.code === 'BAD_RESPONSE',
+  )
+})
+
+test('the caller signal aborts generateImage, with any abort reason', async () => {
+  let seen
+  const hanging = (url, init) =>
+    new Promise((resolve, reject) => {
+      seen = init.signal
+      init.signal.addEventListener('abort', () => reject(init.signal.reason))
+    })
+  const controller = new AbortController()
+  const pending = generateImage(
+    { prompt: 'p', images: [], background: 'transparent' },
+    { fetchImpl: hanging, apiKey: KEY, userId: 1, signal: controller.signal, timeoutMs: 0 },
+  )
+  setTimeout(() => controller.abort(new Error('the job timed out')), 10)
+  await assert.rejects(pending, (e) => e instanceof SeedreamError && e.code === 'TIMEOUT')
+  assert.equal(seen.aborted, true)
+
+  // Already aborted before the call: no request is worth sending.
+  const done = new AbortController()
+  done.abort(new Error('too late'))
+  await assert.rejects(
+    generateImage(
+      { prompt: 'p', images: [], background: 'transparent' },
+      { fetchImpl: hanging, apiKey: KEY, userId: 1, signal: done.signal },
     ),
     (e) => e.code === 'TIMEOUT',
   )
@@ -461,13 +539,21 @@ test('mockGenerate can answer an opaque request with an opaque picture, and work
   assert.ok((await sharp(blank.png).metadata()).width > 0)
 })
 
-test('mockGenerate in fail mode throws an error with a code, after the delay', async () => {
+test('mockGenerate in fail mode throws a SeedreamError HTTP_500 (status 500), after the delay', async () => {
   const started = Date.now()
-  await assert.rejects(
-    mockGenerate({ images: [] }, { mode: 'fail', delayMs: 30 }),
-    (e) => e.code === 'HTTP_500' && /mock/i.test(e.message),
-  )
+  await assert.rejects(mockGenerate({ images: [] }, { mode: 'fail', delayMs: 30 }), (e) => {
+    assert.ok(e instanceof SeedreamError)
+    assert.equal(e.code, 'HTTP_500')
+    assert.equal(e.status, 500)
+    assert.match(e.message, /mock/i)
+    return true
+  })
   assert.ok(Date.now() - started >= 25)
+})
+
+test('mockGenerate refuses a mode it does not know', async () => {
+  await assert.rejects(mockGenerate({ images: [] }, { mode: 'sucess', delayMs: 0 }), (e) => e instanceof RangeError && /sucess/.test(e.message))
+  await assert.rejects(mockGenerate({ images: [] }, { mode: '', delayMs: 0 }), RangeError)
 })
 
 test('mockGenerate in timeout mode never settles (the job runner enforces the timeout)', async () => {

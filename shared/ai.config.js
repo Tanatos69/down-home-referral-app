@@ -53,8 +53,10 @@ export const AI_PROVIDER = {
 //     the object's edge are made semi-clear (`featherAlpha` of their alpha) to hide the jagged
 //     seam, and edge pixels with a pink cast (red and blue more than `despillExcess` above
 //     green) are greyed back to the green level.
-//   `files`, `webp`: what finalize writes. `widths` are in pixels (never enlarged), `thumbWidth`
-//     is the small picture for lists, qualities are 1-100.
+//   `files`, `webp`: what finalize writes into the design's folder: `original` is the generator's
+//     answer untouched, `layer` the fitted full-canvas picture, then the WebP copies of the layer
+//     (`widths` in pixels, never enlarged) and `thumb`, the trimmed object alone, which fits inside
+//     a `thumbWidth` square. Qualities are 1-100.
 export const POSTPROCESS = {
   transparentMaxAlpha: 0,
   opaqueMinAlpha: 250,
@@ -63,7 +65,7 @@ export const POSTPROCESS = {
   trimMinAlpha: 8,
   canvas: { w: 1536, h: 1024 },
   magenta: { r: 255, g: 0, b: 255, tolerance: 70, featherPx: 1, featherAlpha: 0.5, despillExcess: 40 },
-  files: { png: 'original.png', webp1024: '1024.webp', webp1536: '1536.webp', thumb: 'thumb.webp' },
+  files: { original: 'original.png', layer: 'layer.png', webp1024: '1024.webp', webp1536: '1536.webp', thumb: 'thumb.webp' },
   webp: { widths: { webp1024: 1024, webp1536: 1536 }, thumbWidth: 256, quality: 85, alphaQuality: 95 },
 }
 

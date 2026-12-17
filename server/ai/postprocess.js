@@ -1,7 +1,7 @@
 // Clean-up for a generated picture before it goes in the yard. Pure image functions (sharp), no
 // network and no database. The job runner (jobs.js) chains them:
 //   transparent attempt -> if !hasUsefulAlpha: magenta attempt + keyMagenta -> rejectIfBad
-//   -> fitToBox -> finalize.
+//   -> fitToBox -> finalize ({ raw, layer }).
 // Every threshold and size is in POSTPROCESS (shared/ai.config.js), which explains each one.
 //
 // Words used below: alpha is 0 (clear) to 255 (solid). A "fully transparent" pixel has alpha
@@ -83,7 +83,7 @@ export async function keyMagenta(png) {
       const i = pixel * 4
       if (keyed[pixel]) {
         data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0
-      } else if (data[i + 3] > 0 && touchesKeyed(x, y)) {
+      } else if (data[i + 3] > POSTPROCESS.transparentMaxAlpha && touchesKeyed(x, y)) {
         data[i + 3] = Math.round(data[i + 3] * featherAlpha)
         if (Math.min(data[i], data[i + 2]) - data[i + 1] > despillExcess) {
           data[i] = Math.min(data[i], data[i + 1])
@@ -147,11 +147,14 @@ function objectBounds({ data, width, height }) {
 // Puts the object on a clear canvas, inside `box` ({ x, y, w, h } in canvas pixels; the on-screen
 // box of the design it replaces). The object is trimmed to its alpha bounding box, scaled (up or
 // down) to the largest size that fits the box with its shape kept, centred sideways and sat on the
-// box's bottom edge. Returns a PNG exactly the size of `canvas` ({ w, h }). Throws BLANK if there is
-// no object, and a RangeError if the box is empty or off the canvas.
+// box's bottom edge. Returns a PNG exactly the size of `canvas` ({ w, h }). Throws OPAQUE if the
+// picture has no useful transparency (a solid picture would land as a box), BLANK if there is no
+// object, and a RangeError if the box is empty or off the canvas.
 export async function fitToBox(png, box, canvas = POSTPROCESS.canvas) {
   const target = boxInCanvas(box, canvas)
-  const bounds = objectBounds(await readRgba(png))
+  const rgba = await readRgba(png)
+  if (!hasCutOut(rgba.data)) throw new PostprocessError('OPAQUE', 'The picture has no transparent background')
+  const bounds = objectBounds(rgba)
   if (!bounds) throw new PostprocessError('BLANK', 'The picture has no object to place')
 
   const scale = Math.min(target.width / bounds.width, target.height / bounds.height)
@@ -183,28 +186,34 @@ async function writeOnce(path, makeBytes) {
   }
 }
 
-// Stores a finished picture under `<dir>/<sha256>/`, where sha256 is the hash of the PNG passed in
-// (the original). The folder holds the original and its smaller WebP copies, named as in
-// POSTPROCESS.files. Calling it again with the same picture reuses the folder: the original is
-// never rewritten, and any copy that went missing is made again.
+// Stores a finished design under `<dir>/<sha256>/`, where sha256 is the hash of `raw`: what the
+// generator sent back, before keying and fitting. The folder holds the pictures named in
+// POSTPROCESS.files:
+//   original.png  the raw answer, exactly as it came (never rewritten)
+//   layer.png     `layer`: the fitted full-canvas picture that goes over the scene
+//   1024.webp, 1536.webp  the layer, smaller
+//   thumb.webp    the trimmed object alone (not the whole canvas), for lists
+// Calling it again with the same answer reuses the folder: nothing already there is rewritten,
+// and any file that went missing is made again.
 // Returns { sha256, files } where files holds the file names relative to the folder, so the
 // caller can build `/files/designs/<sha256>/<name>`. `dir` is where designs are kept (a temp
 // folder in tests); it defaults to DESIGNS_DIR.
-export async function finalize(png, { dir = DESIGNS_DIR } = {}) {
-  const sha256 = createHash('sha256').update(png).digest('hex')
+export async function finalize({ raw, layer }, { dir = DESIGNS_DIR } = {}) {
+  const sha256 = createHash('sha256').update(raw).digest('hex')
   const folder = join(dir, sha256)
   await mkdir(folder, { recursive: true })
 
   const { files, webp } = POSTPROCESS
-  const copies = [...Object.entries(webp.widths), ['thumb', webp.thumbWidth]]
-  await writeOnce(join(folder, files.png), () => png)
-  for (const [key, width] of copies) {
-    await writeOnce(join(folder, files[key]), () =>
-      sharp(png)
-        .resize({ width, withoutEnlargement: true })
-        .webp({ quality: webp.quality, alphaQuality: webp.alphaQuality })
-        .toBuffer(),
-    )
+  const toWebp = (picture) => picture.webp({ quality: webp.quality, alphaQuality: webp.alphaQuality }).toBuffer()
+  await writeOnce(join(folder, files.original), () => raw)
+  await writeOnce(join(folder, files.layer), () => layer)
+  for (const [key, width] of Object.entries(webp.widths)) {
+    await writeOnce(join(folder, files[key]), () => toWebp(sharp(layer).resize({ width, withoutEnlargement: true })))
   }
+  await writeOnce(join(folder, files.thumb), async () => {
+    const bounds = objectBounds(await readRgba(layer))
+    const object = bounds ? sharp(layer).extract(bounds) : sharp(layer)
+    return toWebp(object.resize({ width: webp.thumbWidth, height: webp.thumbWidth, fit: 'inside', withoutEnlargement: true }))
+  })
   return { sha256, files: { ...files } }
 }

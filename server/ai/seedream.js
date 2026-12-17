@@ -11,8 +11,9 @@ import { join } from 'node:path'
 import { AI_PROVIDER, AI_RULES } from '../../shared/ai.config.js'
 
 // The error generateImage throws. `code` is one of FILTERED (the content filter said no),
-// RATE_LIMIT (429), HTTP_<n> (any other bad reply), TIMEOUT (aborted or too slow), NETWORK (no
-// reply at all), BAD_RESPONSE (a reply without an image), NO_API_KEY or TOO_MANY_IMAGES (nothing sent).
+// RATE_LIMIT (429), HTTP_<n> (any other bad reply), TIMEOUT (aborted or too slow, also while the
+// reply is being read), NETWORK (no reply at all), BAD_RESPONSE (a reply without an image), NO_API_KEY,
+// NO_USER (no member id to hash) or TOO_MANY_IMAGES (nothing sent).
 // `status` is the HTTP status when there was one.
 export class SeedreamError extends Error {
   constructor(code, message, status = undefined) {
@@ -24,8 +25,12 @@ export class SeedreamError extends Error {
 }
 
 // What a hashed member id looks like on Seedream's side: sha256 hex of "<salt>:<user id>".
+// Throws NO_USER without an id: one shared "anonymous" hash would hide every member from safety review.
 export function safetyIdentifier(userId) {
-  return createHash('sha256').update(`${AI_RULES.safetyIdSalt}:${userId ?? 'anonymous'}`).digest('hex')
+  if (userId === undefined || userId === null) {
+    throw new SeedreamError('NO_USER', 'A real call needs the id of the member it is for')
+  }
+  return createHash('sha256').update(`${AI_RULES.safetyIdSalt}:${userId}`).digest('hex')
 }
 
 // The API key: options.apiKey, else ARK_API_KEY, else the first line of the key file. Null if none.
@@ -63,8 +68,9 @@ function scrub(text, key) {
 // generateImage({ prompt, images, background, size }, { fetchImpl, apiKey, userId, signal, timeoutMs, env, keyFile })
 //   images: PNG Buffers (up to AI_RULES.maxReferenceImages), sent as data URIs.
 //   background: 'transparent' asks Seedream for a transparent PNG; 'opaque' leaves the field out.
-//   userId: hashed into safety_identifier. signal / timeoutMs: abort the request (default timeout
-//   is AI_RULES.timeoutMs; the job runner also enforces its own).
+//   userId: required, hashed into safety_identifier (NO_USER without it). signal / timeoutMs: abort the
+//   request, including while the reply is read (default timeout is AI_RULES.timeoutMs; the job runner
+//   also enforces its own).
 // Returns { png: Buffer, reportedBackground }: the background the call asked for. Seedream does not
 // describe the picture, so whether it really is transparent is decided by the alpha check.
 // Throws a SeedreamError (see above).
@@ -75,6 +81,7 @@ export async function generateImage(
   if (images.length > AI_RULES.maxReferenceImages) {
     throw new SeedreamError('TOO_MANY_IMAGES', `At most ${AI_RULES.maxReferenceImages} reference images can be sent`)
   }
+  const safetyId = safetyIdentifier(userId)
   const key = await resolveApiKey({ apiKey, env, ...(keyFile ? { keyFile } : {}) })
   if (!key) {
     throw new SeedreamError('NO_API_KEY', 'No Seedream API key: set ARK_API_KEY or save it in ~/.ark-api-key')
@@ -90,10 +97,14 @@ export async function generateImage(
     response_format: AI_PROVIDER.responseFormat,
     stream: false,
     watermark: env.AI_WATERMARK === undefined ? AI_RULES.watermarkDefault : env.AI_WATERMARK !== 'false',
-    safety_identifier: safetyIdentifier(userId),
+    safety_identifier: safetyId,
   }
 
   const signals = [signal, timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined].filter(Boolean)
+  // An abort may carry any reason (the job runner's own error), so look at the signals, not the error's name.
+  const wasAborted = (e) => signals.some((s) => s.aborted) || e?.name === 'AbortError' || e?.name === 'TimeoutError'
+  const timedOut = () => new SeedreamError('TIMEOUT', 'Seedream did not answer in time')
+  if (wasAborted()) throw timedOut()
   let res
   try {
     res = await fetchImpl(env.ARK_ENDPOINT || AI_PROVIDER.endpoint, {
@@ -103,13 +114,17 @@ export async function generateImage(
       signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
     })
   } catch (e) {
-    if (e?.name === 'AbortError' || e?.name === 'TimeoutError') {
-      throw new SeedreamError('TIMEOUT', 'Seedream did not answer in time')
-    }
+    if (wasAborted(e)) throw timedOut()
     throw new SeedreamError('NETWORK', scrub(`Could not reach Seedream: ${clip(e?.message)}`, key))
   }
 
-  const reply = await res.json().catch(() => ({}))
+  let reply
+  try {
+    reply = await res.json()
+  } catch (e) {
+    if (wasAborted(e)) throw timedOut() // cut off while the body was coming in
+    reply = {} // not JSON: handled below as a bad reply
+  }
   const item = reply?.data?.[0]
   if (!res.ok) throw replyError(res.status, reply?.error, key)
   if (reply?.error || item?.error) throw replyError(res.status, reply.error ?? item.error, key)
