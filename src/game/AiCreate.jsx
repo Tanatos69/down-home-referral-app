@@ -140,6 +140,8 @@ export default function AiCreate({ spot, me, ai, onCreate, onRetry, onKeep, onBa
     reason = `You need ${price} available points. You have ${me.availablePoints}.`
   }
   const submitInactive = creating || reason !== null
+  // A free retry holds nothing: while one is being asked for, the old (paid) job is still `job`.
+  const freeRun = isRunning(job) ? job.paid === false : ai.creatingFree
 
   // Back from the free retry's form goes to the ready design; from anywhere else, to the designs.
   function back() {
@@ -233,8 +235,8 @@ export default function AiCreate({ spot, me, ai, onCreate, onRetry, onKeep, onBa
               />
             </div>
             <p className="yard-panel-sub">
-              {job && job.paid === false
-                ? 'This one is a free retry.'
+              {freeRun
+                ? 'This one is a free retry. Nothing is charged.'
                 : `Your ${price} points are on hold. They come back if it does not work out.`}
             </p>
             <p className="yard-panel-sub">

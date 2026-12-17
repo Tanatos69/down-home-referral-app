@@ -956,6 +956,12 @@
   border-left-color: var(--green);
 }
 
+.yard-ai-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .yard-ai-banner p {
   flex: 1 1 240px;
   margin: 0;

@@ -11,10 +11,15 @@ import { aiErrorText, isRunning } from './aiText'
 //   ai.job         the latest server view of the job ({ jobId, status, spotId, chips, paid, freeRetryAvailable,
 //                  design?, error?, ... }), or null. Stays after the job is over until dismissed.
 //   ai.running     the job is queued, sending, painting, finishing or fitting
-//   ai.creating    a create request is under way
+//   ai.creating    a create request is under way;  ai.creatingFree   and it is a free retry
 //   ai.createError a sentence for the last refused request, or null
 //   ai.create(spotId, chips)   start a paid job;  ai.retry(job, chips?)   start the free retry of a ready paid job
-//   ai.dismiss()   forget the job (keep it, or close it);  ai.clearError()   forget the last refusal
+//   ai.dismiss()   forget the job (it was kept, or failed);  ai.clearError()   forget the last refusal
+//   ai.snooze()    "Not now" for a ready design nobody has kept: forget it, also after a reload (this browser session)
+//
+// After a reload the server may still hand back a ready design that was neither kept nor retried (GET
+// /api/ai/jobs/active), so Keep and the free retry are not lost by closing a panel or the page; "Not now"
+// (snooze) is remembered for the browser session so that design is not offered again.
 //
 // The job is asked for every AI_UI.pollMs while it runs, once at the start. Asking stops when the job is over
 // and when the game goes away, and waits while the page is hidden (it asks again at once when it is shown).
@@ -31,9 +36,31 @@ function newKey() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+// The ready designs the member said "Not now" to, in this browser session.
+const SNOOZED_KEY = 'dh-ai-snoozed'
+function snoozedJobs() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SNOOZED_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+function snoozeJob(jobId) {
+  try {
+    sessionStorage.setItem(SNOOZED_KEY, JSON.stringify([...snoozedJobs(), jobId]))
+  } catch {
+    // no storage: it is offered again after a reload, which is harmless
+  }
+}
+
 export function useAiJob({ onSettled } = {}) {
   const [job, setJob] = useState(null)
+  const jobRef = useRef(null)
+  useEffect(() => {
+    jobRef.current = job
+  })
   const [creating, setCreating] = useState(false)
+  const [creatingFree, setCreatingFree] = useState(false)
   const [createError, setCreateError] = useState(null)
   const creatingRef = useRef(false)
   const settledRef = useRef(onSettled)
@@ -41,12 +68,15 @@ export function useAiJob({ onSettled } = {}) {
     settledRef.current = onSettled
   })
 
-  // After a reload: pick up the job that was running.
+  // After a reload: pick up the job that was running, or the ready design still waiting for its Keep.
   useEffect(() => {
     let cancelled = false
     api.get('/api/ai/jobs/active').then(
       (answer) => {
-        if (!cancelled && answer?.job) setJob((current) => current ?? answer.job)
+        const found = answer?.job
+        if (cancelled || !found) return
+        if (!isRunning(found) && snoozedJobs().includes(found.jobId)) return
+        setJob((current) => current ?? found)
       },
       () => {}, // no answer: nothing to restore
     )
@@ -125,6 +155,7 @@ export function useAiJob({ onSettled } = {}) {
       if (creatingRef.current) return { ok: false, ignored: true } // a second tap on the way
       creatingRef.current = true
       setCreating(true)
+      setCreatingFree(stub.paid === false)
       setCreateError(null)
       try {
         const answer = await api.post('/api/ai/jobs', body, { idempotencyKey: newKey() })
@@ -137,6 +168,7 @@ export function useAiJob({ onSettled } = {}) {
       } finally {
         creatingRef.current = false
         setCreating(false)
+        setCreatingFree(false)
       }
     },
     [attach],
@@ -159,8 +191,12 @@ export function useAiJob({ onSettled } = {}) {
     setCreateError(null)
   }, [])
   const clearError = useCallback(() => setCreateError(null), [])
+  const snooze = useCallback(() => {
+    if (jobRef.current) snoozeJob(jobRef.current.jobId)
+    dismiss()
+  }, [dismiss])
 
-  return { job, running, creating, createError, create, retry, dismiss, clearError }
+  return { job, running, creating, creatingFree, createError, create, retry, dismiss, clearError, snooze }
 }
 
 export default useAiJob

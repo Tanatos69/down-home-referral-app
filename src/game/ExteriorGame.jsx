@@ -103,11 +103,9 @@ export default function ExteriorGame() {
     ? { text: spoken, empty: false, tone: announcement.tone }
     : { text: '', empty: true, tone: 'info' }
 
-  // What is open, read when a job ends (it can end while any dialog is open, or none).
+  // What is open, read when a job ends (it can end while any dialog is open, or none). Written after
+  // each render, from what is really drawn (see `panelOpen` below), not from what was asked for.
   const open = useRef({ spot: null, mode: 'designs', gallery: false })
-  useEffect(() => {
-    open.current = { spot: selectedSpot, mode: panelMode, gallery: galleryOpen }
-  })
 
   // The job has ended: the points were charged or came back, so the member and the yard are fetched
   // again. Whoever is looking is told: the AI panel says it itself (its live region), another dialog
@@ -126,23 +124,31 @@ export default function ExteriorGame() {
   }
   const ai = useAiJob({ onSettled: afterAiJob })
   const aiJob = ai.job
-  const dismissAi = ai.dismiss
   const clearAiError = ai.clearError
+  // For the callbacks that must not change with the job (the demo panel's).
+  const dismissAi = useRef(null)
+  useEffect(() => {
+    dismissAi.current = ai.dismiss
+  })
+
+  // The spots of the scene on show (set after each render): a spot that is not on show cannot be opened.
+  const onShowSpots = useRef(new Set())
 
   // Opening a panel starts with no message, so an old one is not shown as if it were new.
   // The member is fetched again, so a balance that has changed elsewhere (a demo order, another
-  // tab) is not what a Buy button is judged by. A spot whose design is being made or is ready opens
-  // the AI panel, where that is shown.
+  // tab) is not what a Buy button is judged by. A spot is only opened when it is on show. The panel
+  // starts with the spot's designs: a design being made or ready for the spot shows in its "Create"
+  // entry and in the banner (which opens the AI panel itself), so the other designs stay in reach.
   const openPanel = useCallback(
     (spotId) => {
+      if (!onShowSpots.current.has(spotId)) return
       announce('')
-      clearAiError()
       setGalleryOpen(false)
-      setPanelMode(aiJob?.spotId === spotId && (isRunning(aiJob) || aiJob.status === 'ready') ? 'create' : 'designs')
+      setPanelMode('designs')
       setSelectedSpot(spotId)
       refresh()
     },
-    [aiJob, announce, clearAiError, refresh],
+    [announce, refresh],
   )
 
   // What is on show: the member's house tab, as a yard they can decorate or as fog.
@@ -153,6 +159,9 @@ export default function ExteriorGame() {
   const sceneId = chosenScenes[viewHouse] ?? houseScenes[0]?.id
   const yardScene = yardShown ? (yard.scenes.find((s) => s.sceneId === sceneId) ?? yard.scenes[0]) : null
   const scene = manifest.scenes.find((s) => s.id === yardScene?.sceneId)
+  useEffect(() => {
+    onShowSpots.current = new Set(yardScene?.spots.map((spot) => spot.spotId))
+  })
   // Houses (not the one on show) that have a spot unlocked and not yet shown: their tab says so.
   const freshHouses = new Set()
   if (me) {
@@ -168,6 +177,13 @@ export default function ExteriorGame() {
     for (const s of yard.scenes) {
       if (s !== yardScene && s.spots.some((spot) => yard.newSpots.includes(spot.spotId))) freshScenes.add(s.sceneId)
     }
+  }
+
+  // A spot picked for a panel that is not on show (the house or the scene was changed, or its yard
+  // has not come yet and never will) must not wait in the background and pop its panel open when
+  // that yard comes back. Once the yard on show is known and does not have the spot, it is let go.
+  if (selectedSpot !== null && yardScene && !yardScene.spots.some((spot) => spot.spotId === selectedSpot)) {
+    setSelectedSpot(null)
   }
 
   // The spot whose design should settle in now: unlocked and on show, but its reveal has not
@@ -232,13 +248,18 @@ export default function ExteriorGame() {
 
   const spotConfig = selectedSpot ? SPOT_BY_ID.get(selectedSpot) : null
   const yardSpot = yardScene?.spots.find((spot) => spot.spotId === selectedSpot)
+  // A panel is open only when its spot is on show: this, not `selectedSpot`, says where a message can be read.
+  const panelOpen = Boolean(spotConfig && yardSpot && me)
+  useEffect(() => {
+    open.current = { spot: panelOpen ? selectedSpot : null, mode: panelMode, gallery: galleryOpen }
+  })
 
   // The three things the panel can ask for. Each says what happened through the live region:
   // inside the panel while it is still open, else (it was closed while the request was under
   // way) on the page's status line, so the answer is not lost.
   const openSpot = useRef(null)
   useEffect(() => {
-    openSpot.current = selectedSpot
+    openSpot.current = panelOpen ? selectedSpot : null
   })
   const say = (spotId, text, tone = 'info') =>
     announce(text, { scope: openSpot.current === spotId ? 'panel' : 'page', tone })
@@ -268,15 +289,16 @@ export default function ExteriorGame() {
     return { ok: true }
   }
 
-  // Closing the AI panel ends the preview of a design that is over (ready or failed); a design that is
-  // still being made carries on, and the banner and the glow on the spot say so.
+  // Closing the AI panel ends the preview, and nothing more: a design that is still being made carries on,
+  // and a ready one waits for its Keep or free retry (the banner says so and reopens it, even after a
+  // reload). A failed job has said its piece, so it goes.
   function closeAi() {
-    if (aiJob && !isRunning(aiJob) && aiJob.spotId === spotConfig.id) ai.dismiss()
+    if (aiJob?.status === 'failed' && aiJob.spotId === spotConfig.id) ai.dismiss()
     closePanel(spotConfig.id)
   }
 
   function backFromAi() {
-    if (aiJob && !isRunning(aiJob) && aiJob.spotId === spotConfig.id) ai.dismiss()
+    if (aiJob?.status === 'failed' && aiJob.spotId === spotConfig.id) ai.dismiss()
     setPanelMode('designs')
   }
 
@@ -373,9 +395,25 @@ export default function ExteriorGame() {
   }, [wantsYard, fetching, game.error, viewHouse, show])
 
   function selectHouse(houseId) {
+    setSelectedSpot(null)
     setViewHouse(houseId)
     setFogHouse(null)
     if (houseRank(houseId) <= houseRank(me.house)) show(houseId) // a house to decorate: its yard
+  }
+
+  // The banner's button: take the member to the spot of their AI design, as if they had tapped its house
+  // tab and its scene chip, then open the AI panel there. It waits for the yard to come when the spot is in
+  // another house (the render guard above lets the spot go if it never comes).
+  function showAiSpot() {
+    const spot = SPOT_BY_ID.get(aiJob?.spotId)
+    if (!spot || houseRank(spot.house) > houseRank(me.house)) return
+    announce('')
+    clearAiError()
+    setGalleryOpen(false)
+    if (spot.house !== viewHouse) selectHouse(spot.house)
+    setChosenScenes((previous) => ({ ...previous, [spot.house]: spot.scene }))
+    setPanelMode('create')
+    setSelectedSpot(spot.id)
   }
 
   // After a demo action: fetch the member and the yard again and say what happened, with
@@ -394,7 +432,7 @@ export default function ExteriorGame() {
         // Forgotten only now: the member is back in the first house, and the yard that was on
         // show (a higher house) must not see its fog come back for a moment.
         forgetFogCleared()
-        dismissAi() // the reset wiped the member's jobs and AI designs
+        dismissAi.current?.() // the reset wiped the member's jobs and AI designs
         setHandled(new Set())
         setChosenScenes({})
         setFogHouse(null)
@@ -432,7 +470,7 @@ export default function ExteriorGame() {
       }
       announce(parts.join(' '))
     },
-    [announce, dismissAi, refresh],
+    [announce, refresh],
   )
 
   const houseName = viewHouse ? houseNameOf(viewHouse) : null
@@ -497,7 +535,6 @@ export default function ExteriorGame() {
     )
   }
 
-  const panelOpen = Boolean(spotConfig && yardSpot && me)
   const dialogOpen = panelOpen || (galleryOpen && Boolean(me))
   const ready = Boolean(me && yard && viewHouse)
 
@@ -541,7 +578,10 @@ export default function ExteriorGame() {
               scenes={houseScenes}
               activeId={yardScene?.sceneId}
               fresh={freshScenes}
-              onSelect={(id) => setChosenScenes((previous) => ({ ...previous, [viewHouse]: id }))}
+              onSelect={(id) => {
+                setSelectedSpot(null)
+                setChosenScenes((previous) => ({ ...previous, [viewHouse]: id }))
+              }}
             />
           )}
           <div className="yard-frame" ref={sceneRef}>
@@ -555,9 +595,16 @@ export default function ExteriorGame() {
                   ? `✨ Your new design for ${bannerSpot.label} is ready.`
                   : `✨ A new design for ${bannerSpot.label} is being made. ${stageText(aiJob.status)}`}
               </p>
-              <button type="button" className="yard-action" onClick={() => openPanel(aiJob.spotId)}>
-                {aiJob.status === 'ready' ? 'See it' : 'See how it is going'}
-              </button>
+              <span className="yard-ai-banner-actions">
+                <button type="button" className="yard-action" onClick={showAiSpot}>
+                  {aiJob.status === 'ready' ? 'See it' : 'See how it is going'}
+                </button>
+                {aiJob.status === 'ready' && (
+                  <button type="button" className="yard-action" onClick={ai.snooze}>
+                    Not now
+                  </button>
+                )}
+              </span>
             </div>
           )}
         </div>
