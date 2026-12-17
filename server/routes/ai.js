@@ -16,7 +16,8 @@ import { readMe } from '../domain/me.js'
 //        + error (a code) when failed, + designId, publicId, designRef, design { ref, publicId, files }
 //        when a design exists. status: queued, sending, painting, finishing, fitting, ready, failed.
 //   POST /api/ai/mock-mode { mode: 'success' | 'fail' | 'timeout' } -> { mode }  (dev only: 404 in
-//        production or when AI_MODE is live)
+//        production or when AI_MODE is live); GET /api/ai/mock-mode -> { mode } (the same 404), so the
+//        demo panel can tell whether it is offered, and what is set
 // Errors are { error, code }: NO_IDEMPOTENCY_KEY 400, BAD_CHIP 400, NOT_ALLOWED 403, JOB_ACTIVE 409 (plus
 // `jobId` of the running job), INSUFFICIENT_POINTS 409, DAILY_LIMIT 429, STUDIO_RESTING 429; 404 for a
 // spot or job that does not exist.
@@ -45,6 +46,10 @@ export function aiRouter(db, { queue }) {
   router.use('/ai/mock-mode', (req, res, next) => {
     if (process.env.NODE_ENV === 'production' || aiMode() === 'live') return res.status(404).json({ error: 'Not found' })
     next()
+  })
+
+  router.get('/ai/mock-mode', (req, res) => {
+    res.json({ mode: getMockMode() })
   })
 
   router.post('/ai/mock-mode', (req, res) => {

@@ -277,6 +277,19 @@ test('POST /api/ai/mock-mode switches what the default mock does: fail refunds, 
   assert.equal(done.body.me.pointBalance, 490)
 })
 
+test('GET /api/ai/mock-mode tells the mode that is set, and is a 404 in production or in live mode', async (t) => {
+  const { base } = await start(t)
+  assert.deepEqual((await get(base, '/api/ai/mock-mode')).body, { mode: 'success' })
+  await post(base, '/api/ai/mock-mode', { mode: 'timeout' })
+  assert.deepEqual((await get(base, '/api/ai/mock-mode')).body, { mode: 'timeout' })
+
+  process.env.NODE_ENV = 'production'
+  assert.equal((await get(base, '/api/ai/mock-mode')).status, 404)
+  delete process.env.NODE_ENV
+  process.env.AI_MODE = 'live'
+  assert.equal((await get(base, '/api/ai/mock-mode')).status, 404)
+})
+
 test('POST /api/ai/mock-mode refuses a bad mode (400) and is a 404 in production or in live mode', async (t) => {
   const { base } = await start(t)
   for (const body of [{ mode: 'explode' }, {}, { mode: 7 }]) {
