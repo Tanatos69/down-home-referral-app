@@ -337,12 +337,12 @@ test('a free retry needs a ready paid job of the member with no retry yet; it ho
   await w.run(paid.jobId)
   const afterPaid = points(w.db)
 
-  const retry = w.create({ retryOf: paid.jobId, spotId: 'ignored', chips: { colour: 'cool' } })
+  const retry = w.create({ retryOf: paid.jobId, spotId: 'ignored' })
   const job = jobRow(w.db, retry.jobId)
   assert.equal(job.retry_of, paid.jobId)
   assert.equal(job.hold_id, null)
-  assert.equal(job.spot_id, 'cottage-path')
-  assert.deepEqual(JSON.parse(job.chips), CHIPS, 'the same chips as the paid job, whatever the request says')
+  assert.equal(job.spot_id, 'cottage-path', 'the spot of the paid job, whatever the request says')
+  assert.deepEqual(JSON.parse(job.chips), CHIPS, 'the same chips as the paid job when the request has none')
   assert.equal(job.base_ref, 'cottage-path-1')
   assert.equal(activeHolds(w.db), 0)
   assert.equal(available(w.db), afterPaid)
@@ -360,6 +360,23 @@ test('a free retry needs a ready paid job of the member with no retry yet; it ho
   assert.deepEqual(eventNames(w.db), ['ai_job_start', 'ai_job_success', 'ai_retry', 'ai_job_success'])
 })
 
+
+test('a free retry may bring new chips: they are checked and used instead of the paid job\'s', async (t) => {
+  const w = await world(t)
+  const paid = w.create()
+  await w.run(paid.jobId)
+  assert.throws(() => w.create({ retryOf: paid.jobId, chips: { colour: 'neon' } }), code('BAD_CHIP', 400))
+  assert.throws(() => w.create({ retryOf: paid.jobId, chips: ['warm'] }), code('BAD_CHIP', 400))
+  assert.equal(w.db.prepare('select count(*) as n from ai_jobs where retry_of is not null').get().n, 0, 'a bad request queues nothing')
+
+  const changed = { colour: 'cool', season: 'winter' }
+  const retry = w.create({ retryOf: paid.jobId, chips: changed })
+  const job = jobRow(w.db, retry.jobId)
+  assert.deepEqual(JSON.parse(job.chips), changed)
+  assert.equal(job.hold_id, null, 'still free')
+  assert.deepEqual(readJob(w.db, 1, retry.jobId).chips, changed)
+  assert.deepEqual(readJob(w.db, 1, paid.jobId).chips, CHIPS, 'the paid job keeps its own')
+})
 test('a retry of a failed (refunded), unknown or someone else\'s job is NOT_ALLOWED', async (t) => {
   const w = await world(t)
   const failed = w.create()
@@ -719,6 +736,7 @@ test('mock fail: the balance is unchanged and the job says refunded', async (t) 
     jobId,
     status: 'failed',
     spotId: 'cottage-path',
+    chips: CHIPS,
     paid: true,
     retryOf: null,
     refunded: true,

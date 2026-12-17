@@ -57,9 +57,11 @@ function cleanChips(chips) {
   return chosen
 }
 
-// What a request for a free retry asks for, from the paid job it repeats: its spot, chips and the design
-// it restyled. NOT_ALLOWED unless that job is the member's own, paid, ready and has no retry yet.
-function planRetry(db, user, retryOf) {
+// What a request for a free retry asks for, from the paid job it repeats: its spot and the design it
+// restyled, and its chips unless the request brings new ones (the member may change them before the retry;
+// they are checked like any chips). NOT_ALLOWED unless that job is the member's own, paid, ready and has no
+// retry yet.
+function planRetry(db, user, retryOf, chips) {
   const original = typeof retryOf === 'string' ? db.prepare('select * from ai_jobs where id = ? and user_id = ?').get(retryOf, user.id) : undefined
   const retries = original ? db.prepare('select count(*) as n from ai_jobs where retry_of = ?').get(original.id).n : 0
   if (!original || original.retry_of !== null || original.status !== 'ready') {
@@ -68,7 +70,10 @@ function planRetry(db, user, retryOf) {
   if (retries >= AI_RULES.freeRetriesPerPaidJob) throw notAllowed('This design has already had its free retry')
   const spot = getSpot(original.spot_id)
   requireSpotOpen(db, user, spot)
-  return { spot, chips: JSON.parse(original.chips), baseRef: original.base_ref ?? currentDesign(db, user.id, spot.id) }
+  const same = chips === undefined || chips === null
+  const chosen = same ? JSON.parse(original.chips) : cleanChips(chips)
+  if (!same) buildRemixPrompt(spot.id, chosen) // a bad chip is a 400 before anything is queued
+  return { spot, chips: chosen, baseRef: original.base_ref ?? currentDesign(db, user.id, spot.id) }
 }
 
 const currentDesign = (db, userId, spotId) =>
@@ -102,8 +107,9 @@ function paidTodayEveryone(db, at) {
     .filter((row) => gameDay({ day_offset: 0 }, new Date(`${row.created_at.replace(' ', 'T')}Z`)) === today).length
 }
 
-// Creates a job from { spotId, chips } (a new paid job) or { retryOf } (a free retry of a ready paid job;
-// its spot and chips come from that job and the request's are ignored). `idempotencyKey` makes the call safe
+// Creates a job from { spotId, chips } (a new paid job) or { retryOf, chips? } (a free retry of a ready paid
+// job; its spot comes from that job and the request's spotId is ignored; its chips too, unless the request
+// carries new ones). `idempotencyKey` makes the call safe
 // to repeat: the same key from the same member returns the job it made the first time and does nothing else.
 // Returns { jobId, status, created }; `created` is false for a repeat, so the caller queues new jobs only.
 //
@@ -123,7 +129,7 @@ export function createJob(db, userId, { spotId, chips, retryOf, idempotencyKey }
     if (repeat) return { jobId: repeat.id, status: repeat.status, created: false }
 
     const isRetry = retryOf !== undefined && retryOf !== null
-    const plan = isRetry ? planRetry(db, user, retryOf) : planNew(db, user, spotId, chips)
+    const plan = isRetry ? planRetry(db, user, retryOf, chips) : planNew(db, user, spotId, chips)
 
     const active = db.prepare(`select id from ai_jobs where user_id = ? and status in (${ACTIVE_SQL}) limit 1`).get(userId)
     if (active) throw new GameError('A design is already being created', 409, 'JOB_ACTIVE', { jobId: active.id })
@@ -156,7 +162,7 @@ export function createJob(db, userId, { spotId, chips, retryOf, idempotencyKey }
 // ---------- reading a job ----------
 
 // What the client is told about a job (GET /api/ai/jobs/:id), or a 404 if it is not the member's:
-//   { jobId, status, spotId, paid, retryOf, refunded, freeRetryAvailable }
+//   { jobId, status, spotId, chips, paid, retryOf, refunded, freeRetryAvailable }
 //   + error (a code) when it failed, designId, publicId, designRef and design ({ ref, publicId, files })
 //   when a design exists.
 export function readJob(db, userId, jobId) {
@@ -168,6 +174,7 @@ export function readJob(db, userId, jobId) {
     jobId: job.id,
     status: job.status,
     spotId: job.spot_id,
+    chips: job.chips ? JSON.parse(job.chips) : {},
     paid,
     retryOf: job.retry_of,
     refunded: job.refunded === 1,
@@ -180,6 +187,16 @@ export function readJob(db, userId, jobId) {
     Object.assign(view, { designId: design.id, publicId: design.public_id, designRef: shown.ref, design: shown })
   }
   return view
+}
+
+// The member's job that is not over (queued ... fitting), the newest if there are several, in the shape of
+// readJob; null when there is none. A job a restart left behind is failed first, so it does not show here.
+export function readActiveJob(db, userId, now = new Date()) {
+  recoverStaleJobs(db, now)
+  const row = db
+    .prepare(`select id from ai_jobs where user_id = ? and status in (${ACTIVE_SQL}) order by created_at desc, rowid desc limit 1`)
+    .get(userId)
+  return row ? readJob(db, userId, row.id) : null
 }
 
 // ---------- ending a job ----------

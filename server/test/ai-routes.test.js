@@ -219,6 +219,43 @@ test('GET /api/ai/jobs/:id fails and refunds a job that has been stuck for over 
   assert.equal(activeHolds(db), 0)
 })
 
+// ---------- GET /api/ai/jobs/active ----------
+
+test('GET /api/ai/jobs/active gives the job that is not over, or null (a reload finds a running job again)', async (t) => {
+  const { base, db } = await start(t, { generator: () => new Promise(() => {}) })
+  const none = await get(base, '/api/ai/jobs/active')
+  assert.deepEqual([none.status, none.body], [200, { job: null }])
+
+  const created = await createJob(base, 'a1')
+  await new Promise((resolve) => setTimeout(resolve, 20)) // the queue starts the job: it is past 'queued'
+  const active = await get(base, '/api/ai/jobs/active')
+  assert.equal(active.status, 200)
+  assert.equal(active.body.job.jobId, created.body.jobId)
+  assert.ok(['queued', 'sending', 'painting'].includes(active.body.job.status), active.body.job.status)
+  assert.equal(active.body.job.spotId, 'cottage-path')
+  assert.deepEqual(active.body.job.chips, { colour: 'warm' })
+  assert.equal(active.body.job.paid, true)
+  assert.equal(active.body.job.me.availablePoints, 490, 'the held price shows')
+  // Same shape as GET /api/ai/jobs/:id.
+  assert.deepEqual(active.body.job, (await get(base, `/api/ai/jobs/${created.body.jobId}`)).body)
+
+  // Another member's job is not mine; a job that is over is not active.
+  db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
+  db.exec("insert into ai_jobs (id, user_id, spot_id, idempotency_key, status) values ('theirs', 2, 'cottage-path', 'k', 'painting')")
+  assert.equal((await get(base, '/api/ai/jobs/active')).body.job.jobId, created.body.jobId)
+  db.exec("update ai_jobs set status = 'ready' where id = '" + created.body.jobId + "'")
+  assert.deepEqual((await get(base, '/api/ai/jobs/active')).body, { job: null })
+})
+
+test('GET /api/ai/jobs/active fails a job that has been stuck for over 90 s instead of showing it', async (t) => {
+  const { base, db } = await start(t, { generator: () => new Promise(() => {}) })
+  const created = await createJob(base, 'a2')
+  db.exec("update ai_jobs set status = 'painting', updated_at = datetime('now', '-120 seconds')")
+  assert.deepEqual((await get(base, '/api/ai/jobs/active')).body, { job: null })
+  assert.equal((await get(base, `/api/ai/jobs/${created.body.jobId}`)).body.status, 'failed')
+  assert.equal(activeHolds(db), 0)
+})
+
 // ---------- POST /api/ai/mock-mode ----------
 
 test('POST /api/ai/mock-mode switches what the default mock does: fail refunds, success pays', async (t) => {
