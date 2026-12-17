@@ -1,5 +1,6 @@
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import './App.css'
+import { api } from './api'
 import { SAMPLE_ACTIVITY, STARTING_AVAILABLE_POINTS, TIERS } from './data'
 import { HOME, TITLES, href, useRoute } from './route'
 import AppShell from './components/AppShell'
@@ -37,7 +38,23 @@ function App() {
   // Mock account state. Nothing is saved; a page reload starts over.
   const [progress, setProgress] = useState(1)
   const [tierIndex, setTierIndex] = useState(0)
-  const [availablePoints] = useState(STARTING_AVAILABLE_POINTS)
+  // The header's available points are the server's (GET /api/me: the balance minus points held for AI
+  // designs). The starting figure shows only until the first answer, or when the server does not answer.
+  // The game tells the page whenever it fetches or changes the member (the dh:me-changed event).
+  const [availablePoints, setAvailablePoints] = useState(STARTING_AVAILABLE_POINTS)
+  useEffect(() => {
+    let cancelled = false
+    const takeIn = (me) => {
+      if (!cancelled && Number.isFinite(me?.availablePoints)) setAvailablePoints(me.availablePoints)
+    }
+    api.get('/api/me').then(takeIn, () => {})
+    const onChanged = (event) => takeIn(event.detail)
+    window.addEventListener('dh:me-changed', onChanged)
+    return () => {
+      cancelled = true
+      window.removeEventListener('dh:me-changed', onChanged)
+    }
+  }, [])
   const [showReward, setShowReward] = useState(false)
 
   const unlockedPerTier = useMemo(() => tierProgress(progress), [progress])

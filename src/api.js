@@ -1,5 +1,8 @@
 // Thin JSON client for the Express server. Paths are relative (`/api/...`);
 // Vite forwards them to the server in development.
+//
+// A failed call throws { status, error, code, ...the rest of the error body }: `status` is the HTTP
+// status (0 when there was no answer at all: { status: 0, error: 'network', code: 'NETWORK' }).
 
 async function request(method, path, body, idempotencyKey) {
   const headers = { Accept: 'application/json' }
@@ -10,8 +13,15 @@ async function request(method, path, body, idempotencyKey) {
   }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
-  const res = await fetch(path, init)
-  const text = await res.text()
+  let res
+  let text
+  try {
+    res = await fetch(path, init)
+    text = await res.text()
+  } catch {
+    // The request never got an answer (offline, the server is down, the connection dropped).
+    throw { status: 0, error: 'network', code: 'NETWORK' }
+  }
   let data = null
   if (text) {
     try {
@@ -22,7 +32,8 @@ async function request(method, path, body, idempotencyKey) {
   }
 
   if (!res.ok) {
-    throw { status: res.status, error: data?.error ?? res.statusText, code: data?.code }
+    // `jobId` and the like ride along: some refusals say which thing they are about (JOB_ACTIVE).
+    throw { ...(data && typeof data === 'object' ? data : {}), status: res.status, error: data?.error ?? `HTTP ${res.status}`, code: data?.code }
   }
   return data
 }
