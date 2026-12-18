@@ -4,8 +4,8 @@
 
 // Adds a design to the member's collection (nothing happens if they already have it).
 // `source` is 'design' for a standard option or 'ai' for the member's own AI design.
-export function ownDesign(db, userId, spotId, designRef, source = 'design') {
-  db.prepare('insert or ignore into owned_designs (user_id, design_ref, spot_id, source) values (?, ?, ?, ?)').run(
+export async function ownDesign(db, userId, spotId, designRef, source = 'design') {
+  await db.prepare('insert into owned_designs (user_id, design_ref, spot_id, source) values (?, ?, ?, ?) on conflict do nothing').run(
     userId,
     designRef,
     spotId,
@@ -14,10 +14,10 @@ export function ownDesign(db, userId, spotId, designRef, source = 'design') {
 }
 
 // Shows an owned design in its spot, and records that it has been used (the AI keep rate).
-export function equipDesign(db, userId, spotId, designRef) {
-  db.prepare(
+export async function equipDesign(db, userId, spotId, designRef) {
+  await db.prepare(
     `insert into equipped (user_id, spot_id, design_ref) values (?, ?, ?)
      on conflict (user_id, spot_id) do update set design_ref = excluded.design_ref`,
   ).run(userId, spotId, designRef)
-  db.prepare('update owned_designs set ever_equipped = 1 where user_id = ? and design_ref = ?').run(userId, designRef)
+  await db.prepare('update owned_designs set ever_equipped = 1 where user_id = ? and design_ref = ?').run(userId, designRef)
 }

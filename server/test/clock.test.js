@@ -51,16 +51,17 @@ test('the game day uses the current time when none is given', (t) => {
   assert.equal(gameDay({ day_offset: 0 }), '2026-12-16')
 })
 
-test('skipDay moves the member one game day forward and reports it', (t) => {
+test('skipDay moves the member one game day forward and reports it', async (t) => {
   withTimeZone(t, undefined)
   t.mock.timers.enable({ apis: ['Date'], now: noon })
-  const db = openDb(':memory:')
+  const db = await openDb(':memory:')
 
-  assert.deepEqual(skipDay(db, 1), { dayOffset: 1, gameDay: '2026-12-17' })
-  assert.deepEqual(skipDay(db, 1), { dayOffset: 2, gameDay: '2026-12-18' })
-  assert.equal(db.prepare('select day_offset from users where id = 1').get().day_offset, 2)
+  assert.deepEqual(await skipDay(db, 1), { dayOffset: 1, gameDay: '2026-12-17' })
+  assert.deepEqual(await skipDay(db, 1), { dayOffset: 2, gameDay: '2026-12-18' })
+  assert.equal((await db.prepare('select day_offset from users where id = 1').get()).day_offset, 2)
 })
 
-test('skipDay for an unknown member is a 404', () => {
-  assert.throws(() => skipDay(openDb(':memory:'), 99), { status: 404 })
+test('skipDay for an unknown member is a 404', async () => {
+  const db = await openDb(':memory:')
+  await assert.rejects(() => skipDay(db, 99), { status: 404 })
 })

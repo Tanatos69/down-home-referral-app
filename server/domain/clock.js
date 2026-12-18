@@ -1,6 +1,6 @@
 import { DEFAULT_GAME_TZ } from '../../shared/game.config.js'
 import { transaction } from '../db/index.js'
-import { getUser } from './user.js'
+import { getUser, lockUser } from './user.js'
 
 // The member's game day as 'YYYY-MM-DD': today's date in the GAME_TZ time zone, moved
 // forward by the member's day_offset (the demo "skip a day"). GAME_TZ is read on every
@@ -16,10 +16,11 @@ export function gameDay(user, now = new Date()) {
 
 // Demo "skip a day": moves the member one game day forward for good.
 // Returns { dayOffset, gameDay } after the move.
-export function skipDay(db, userId) {
-  return transaction(db, () => {
-    db.prepare('update users set day_offset = day_offset + 1 where id = ?').run(userId)
-    const user = getUser(db, userId) // a 404 for an unknown member (the update changed nothing)
+export async function skipDay(db, userId) {
+  return transaction(db, async () => {
+    await lockUser(db, userId)
+    await db.prepare('update users set day_offset = day_offset + 1 where id = ?').run(userId)
+    const user = await getUser(db, userId)
     return { dayOffset: user.day_offset, gameDay: gameDay(user) }
   })
 }

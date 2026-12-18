@@ -5,9 +5,9 @@ import { getUser } from './user.js'
 
 // The member as the client sees them: the answer of GET /api/me, and the `me` part of
 // every demo and yard route answer.
-export function readMe(db, userId = SEED_USER.id) {
-  const user = getUser(db, userId)
-  const { xp } = db
+export async function readMe(db, userId = SEED_USER.id) {
+  const user = await getUser(db, userId)
+  const { xp } = await db
     .prepare('select coalesce(sum(amount), 0) as xp from xp_ledger where user_id = ?')
     .get(user.id)
 
@@ -16,7 +16,7 @@ export function readMe(db, userId = SEED_USER.id) {
     firstName: user.first_name,
     referralCode: user.referral_code,
     pointBalance: user.point_balance,
-    availablePoints: availablePoints(db, user.id), // the balance minus points held for AI jobs
+    availablePoints: await availablePoints(db, user.id), // the balance minus points held for AI jobs
     totalEarned: user.total_earned,
     blooms: user.blooms,
     house: houseFor(user.total_earned),

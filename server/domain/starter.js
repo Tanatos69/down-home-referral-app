@@ -7,17 +7,17 @@ import { creditBlooms } from './blooms.js'
 
 // Gives the starter order's blooms, which unlocks the spots they pay for (not yet revealed).
 // Returns the ids of the spots that unlocked.
-export function giveStarterOrder(db, userId = SEED_USER.id) {
+export async function giveStarterOrder(db, userId = SEED_USER.id) {
   return transaction(db, () => creditBlooms(db, userId, STARTER.blooms, 'starter_order'))
 }
 
 // True while the member is exactly as the seed made them: only the opening rows in the ledgers and
 // nothing unlocked. A database in that state is new (or was reset by hand), so it gets the starter.
-export function isUntouched(db, userId = SEED_USER.id) {
-  const count = (sql) => db.prepare(sql).get(userId).n
+export async function isUntouched(db, userId = SEED_USER.id) {
+  const count = async (sql) => (await db.prepare(sql).get(userId)).n
   return (
-    count("select count(*) as n from points_ledger where user_id = ? and kind != 'opening'") === 0 &&
-    count("select count(*) as n from blooms_ledger where user_id = ? and reason != 'opening'") === 0 &&
-    count('select count(*) as n from unlocked_spots where user_id = ?') === 0
+    (await count("select count(*) as n from points_ledger where user_id = ? and kind != 'opening'")) === 0 &&
+    (await count("select count(*) as n from blooms_ledger where user_id = ? and reason != 'opening'")) === 0 &&
+    (await count('select count(*) as n from unlocked_spots where user_id = ?')) === 0
   )
 }
