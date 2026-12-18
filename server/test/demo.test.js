@@ -215,3 +215,44 @@ test('every demo route answers 404 in production and changes nothing', async (t)
   assert.equal(user.day_offset, 0)
   assert.equal(db.prepare('select count(*) as n from events').get().n, 0)
 })
+
+test('DEMO_TOOLS=1 turns the demo routes on in production, and leaves the placement editor locked', async (t) => {
+  const { base } = await start(t)
+  const saved = { NODE_ENV: process.env.NODE_ENV, DEMO_TOOLS: process.env.DEMO_TOOLS }
+  process.env.NODE_ENV = 'production'
+  process.env.DEMO_TOOLS = '1'
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+
+  const order = await post(base, 'order', { dollars: 100 })
+  assert.equal(order.status, 200)
+  assert.equal(order.body.points, 200)
+  assert.equal((await post(base, 'reset')).status, 200)
+
+  // The tool that writes shared/placements.json is not a demo control: it follows NODE_ENV alone.
+  assert.equal((await fetch(`${base}/api/dev/placements`)).status, 404)
+  const write = await fetch(`${base}/api/dev/placements`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal(write.status, 404)
+})
+
+test('DEMO_TOOLS set to anything but 1 does not turn the demo routes on in production', async (t) => {
+  const { base } = await start(t)
+  const saved = { NODE_ENV: process.env.NODE_ENV, DEMO_TOOLS: process.env.DEMO_TOOLS }
+  process.env.NODE_ENV = 'production'
+  process.env.DEMO_TOOLS = 'true'
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+  assert.equal((await post(base, 'order', { dollars: 100 })).status, 404)
+})

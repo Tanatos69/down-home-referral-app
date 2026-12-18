@@ -4,9 +4,10 @@ import { AI_RULES } from '../../shared/ai.config.js'
 import { DEMO } from '../../shared/game.config.js'
 
 // The demo panel: buttons for every /api/demo/* route, to try the game without waiting for real
-// orders and friends. It shows only in development, or when the address has ?demo=1 (in the
-// query before the "#", or after the route, as in #/my-down-home?demo=1). Everywhere else it
-// draws nothing. The server answers 404 to these routes in production anyway.
+// orders and friends. It shows only in development, in a build made with VITE_DEMO_TOOLS=1 (a test
+// link), or when the address has ?demo=1 (in the query before the "#", or after the route, as in
+// #/my-down-home?demo=1). Everywhere else it draws nothing. The server answers 404 to these routes in
+// production unless it runs with DEMO_TOOLS=1.
 //
 // It only calls the demo routes. What follows is the caller's: after each action it calls
 // onChanged(summary, { reset }), which fetches the member and the yard again and announces the
@@ -45,7 +46,7 @@ function failureText(failure) {
 }
 
 export default function DemoPanel({ onChanged, announce, inert = false }) {
-  const [enabled] = useState(() => import.meta.env.DEV || requestedInUrl())
+  const [enabled] = useState(() => import.meta.env.DEV || import.meta.env.VITE_DEMO_TOOLS === '1' || requestedInUrl())
   const headingId = useId()
   const orderBoxId = useId()
   const friendBoxId = useId()

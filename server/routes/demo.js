@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { SEED_USER } from '../../shared/game.config.js'
+import { demoToolsOn } from '../demo-tools.js'
 import { resetSeedUser } from '../db/index.js'
 import { giveStarterOrder } from '../domain/starter.js'
 import { skipDay } from '../domain/clock.js'
@@ -8,7 +9,7 @@ import { readMe } from '../domain/me.js'
 import { recordFriendJoin, recordOrder, returnOrder } from '../domain/points.js'
 
 // Demo controls (the DemoPanel in the client). They all act on the one mock member and
-// answer 404 when NODE_ENV is "production". Every answer is the domain result plus
+// answer 404 when NODE_ENV is "production", unless DEMO_TOOLS=1 (demo-tools.js). Every answer is the domain result plus
 // `me`, the member after the change in the shape of GET /api/me:
 //   POST /api/demo/order        { dollars }          -> { orderId, points, blooms, me }
 //   POST /api/demo/friend-join                       -> { points, blooms, me }
@@ -23,7 +24,7 @@ export function demoRouter(db) {
   const userId = SEED_USER.id
 
   router.use('/demo', (req, res, next) => {
-    if (process.env.NODE_ENV === 'production') return res.status(404).json({ error: 'Not found' })
+    if (!demoToolsOn()) return res.status(404).json({ error: 'Not found' })
     next()
   })
 
