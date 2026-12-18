@@ -32,5 +32,7 @@ dist-ssr
 server/data.db
 data.db
 server/storage/
-public/exterior/
+# The art the game loads is committed (public/exterior). Only the dev-only reference images
+# the placement tool shows next to a scene are left out.
+public/exterior/**/example.*
 .superpowers/
