@@ -4,7 +4,8 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
 
 // Makes the element `ref` points to behave as a modal dialog: focus moves into it when it
 // mounts, Esc calls onClose, and Tab stays inside (it wraps from the last stop to the first and
-// back). Putting focus back where it came from, when the dialog closes, is the caller's job
+// back). A dialog that has been made inert (another dialog is over it) ignores the keys.
+// Putting focus back where it came from, when the dialog closes, is the caller's job
 // (each dialog knows its opener).
 //
 // `onClose` may change between renders: the latest one is called. Give the dialog
@@ -20,6 +21,8 @@ export function useDialog(ref, onClose) {
     dialog?.focus()
 
     function onKeyDown(event) {
+      // A dialog with another one over it (the page behind a pop-up is inert) leaves the keys to the top one.
+      if (dialog?.closest('[inert]')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         closeRef.current()

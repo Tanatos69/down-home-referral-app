@@ -8,6 +8,7 @@ import DemoPanel from './DemoPanel'
 import DesignPanel from './DesignPanel'
 import FogView, { FogClear } from './FogView'
 import Gallery from './Gallery'
+import ReadyNotice from './ReadyNotice'
 import { forgetFogCleared, hasClearedFog, markFogCleared } from './fogMemory'
 import { HouseTabs, SceneChips } from './HouseTabs'
 import Scene from './Scene'
@@ -58,8 +59,11 @@ export default function ExteriorGame() {
   const panelId = `${idPrefix}-panel`
   const tabIdOf = (houseId) => `${idPrefix}-tab-${houseId}`
 
-  // The house tab on show. It starts as the member's own house and follows them when they
-  // move house (set while rendering, the way React asks for a state that follows another).
+  // The house tab on show. It starts as the member's own house. Moving into a higher house does not
+  // take the view there: the member stays where they were looking (the spot they just unlocked is
+  // there), and the new house's tab says "New". Only a house they have dropped out of is let go: it is
+  // fog now, so the view goes to their own house. (Set while rendering, the way React asks for a
+  // state that follows another.)
   const [viewHouse, setViewHouse] = useState(null)
   const [lastHouse, setLastHouse] = useState(null)
   // The scene chosen for each house with several scenes (the first one until chosen).
@@ -69,7 +73,7 @@ export default function ExteriorGame() {
   const [fogSeen, setFogSeen] = useState(null)
   if (me && me.house !== lastHouse) {
     setLastHouse(me.house)
-    setViewHouse(me.house)
+    setViewHouse((current) => (current !== null && houseRank(current) <= houseRank(me.house) ? current : me.house))
     setFogHouse(null)
   }
 
@@ -78,6 +82,8 @@ export default function ExteriorGame() {
   const [panelMode, setPanelMode] = useState('designs')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const galleryButton = useRef(null)
+  // The "your design is ready" pop-up: the job it is about ({ jobId, spotId, publicId, thumb, freeRetry }), or null.
+  const [readyNotice, setReadyNotice] = useState(null)
   // Spots whose reveal is over but not yet saved as revealed. A spot stays in here for good if
   // saving fails, so it cannot play again and again; once saved it leaves (a demo reset can
   // later give the spot a new reveal).
@@ -108,19 +114,26 @@ export default function ExteriorGame() {
   const open = useRef({ spot: null, mode: 'designs', gallery: false })
 
   // The job has ended: the points were charged or came back, so the member and the yard are fetched
-  // again. Whoever is looking is told: the AI panel says it itself (its live region), another dialog
-  // or the page says it here.
+  // again. A ready design is told by the pop-up, wherever the member is (it is read out when it opens).
+  // A failure is told to whoever is looking: the AI panel says it itself (its live region), another
+  // dialog or the page says it here.
   const afterAiJob = (view) => {
     refresh()
+    if (view.status === 'ready') {
+      setReadyNotice({
+        jobId: view.jobId,
+        spotId: view.spotId,
+        publicId: view.design?.publicId ?? view.publicId,
+        thumb: view.design?.files?.thumb,
+        freeRetry: view.freeRetryAvailable,
+      })
+      return
+    }
     const here = open.current
     if (here.spot === view.spotId && here.mode === 'create') return
     const scope = here.spot || here.gallery ? 'panel' : 'page'
-    if (view.status === 'ready') {
-      announce('Your new design is ready. Open the spot to see it and keep it.', { scope })
-    } else {
-      announce(failedText(view), { scope, tone: 'error' })
-      ai.dismiss() // the message is all there is to say
-    }
+    announce(failedText(view), { scope, tone: 'error' })
+    ai.dismiss() // the message is all there is to say
   }
   const ai = useAiJob({ onSettled: afterAiJob })
   const aiJob = ai.job
@@ -162,13 +175,14 @@ export default function ExteriorGame() {
   useEffect(() => {
     onShowSpots.current = new Set(yardScene?.spots.map((spot) => spot.spotId))
   })
-  // Houses (not the one on show) that have a spot unlocked and not yet shown: their tab says so.
+  // Houses (not the one on show) that are new to the member, or have a spot unlocked and not yet shown:
+  // their tab says so. A house is new until its yard has been seen once after moving in (the fog that
+  // lifts then is the mark, see fogMemory.js).
   const freshHouses = new Set()
   if (me) {
     for (const house of HOUSES) {
-      if (house.id !== viewHouse && houseRank(house.id) <= houseRank(me.house) && (pending[house.id]?.length ?? 0) > 0) {
-        freshHouses.add(house.id)
-      }
+      if (house.id === viewHouse || houseRank(house.id) > houseRank(me.house)) continue
+      if ((pending[house.id]?.length ?? 0) > 0 || !hasClearedFog(house.id)) freshHouses.add(house.id)
     }
   }
   // Scenes (not the one on show) that have a spot unlocked and not yet shown.
@@ -192,7 +206,7 @@ export default function ExteriorGame() {
   const dueSpot =
     yardScene?.spots.find((spot) => spot.unlocked && !spot.revealed && spot.equipped && !handled.has(spot.spotId))
       ?.spotId ?? null
-  const revealSpotId = selectedSpot || cooling ? null : dueSpot
+  const revealSpotId = selectedSpot || cooling || readyNotice ? null : dueSpot
 
   const finishReveal = useCallback(
     async (spotId) => {
@@ -416,6 +430,13 @@ export default function ExteriorGame() {
     setSelectedSpot(spot.id)
   }
 
+  // OK on the pop-up: take the member to the design, where Keep and the free retry are.
+  function acknowledgeReady() {
+    const notice = readyNotice
+    setReadyNotice(null)
+    if (aiJob?.status === 'ready' && aiJob.jobId === notice?.jobId) showAiSpot()
+  }
+
   // After a demo action: fetch the member and the yard again and say what happened, with
   // what the action opened up (the server does not list unlocks, so they are found by
   // comparing the spots that wait for their first look before and after) and a house move.
@@ -433,6 +454,7 @@ export default function ExteriorGame() {
         // show (a higher house) must not see its fog come back for a moment.
         forgetFogCleared()
         dismissAi.current?.() // the reset wiped the member's jobs and AI designs
+        setReadyNotice(null)
         setHandled(new Set())
         setChosenScenes({})
         setFogHouse(null)
@@ -536,6 +558,8 @@ export default function ExteriorGame() {
   }
 
   const dialogOpen = panelOpen || (galleryOpen && Boolean(me))
+  // Nothing behind the pop-up can be reached: not the page, not the panels (see useDialog), not the demo panel.
+  const covered = dialogOpen || readyNotice !== null
   const ready = Boolean(me && yard && viewHouse)
 
   // What the AI job means for the open spot's "Create" entry.
@@ -551,7 +575,7 @@ export default function ExteriorGame() {
   return (
     <section className="exterior-game" aria-label="Yard" ref={rootRef} data-sheet={dialogOpen ? 'open' : undefined}>
       {/* The page behind an open panel is inert: no taps, no Tab, hidden from screen readers. */}
-      <div inert={dialogOpen}>
+      <div inert={covered}>
         <div className="yard-head">
           <h2>{houseName ? `${houseName} yard` : 'Your yard'}</h2>
           {ready && (
@@ -610,52 +634,55 @@ export default function ExteriorGame() {
         </div>
       </div>
 
-      {panelOpen && panelMode === 'designs' && (
-        <DesignPanel
-          key={spotConfig.id}
-          spot={spotConfig}
-          yardSpot={yardSpot}
-          me={me}
-          optionsById={OPTIONS_BY_ID}
-          busy={busy}
-          status={panelStatus}
-          aiState={aiState}
-          onPick={pickDesign}
-          onBuy={buyDesign}
-          onEquip={useDesign}
-          onCreate={() => {
-            clearAiError()
-            setPanelMode('create')
-          }}
-          onClose={() => closePanel(spotConfig.id)}
-        />
-      )}
+      {/* The panels, made inert while the pop-up is over them. */}
+      <div inert={readyNotice !== null}>
+        {panelOpen && panelMode === 'designs' && (
+          <DesignPanel
+            key={spotConfig.id}
+            spot={spotConfig}
+            yardSpot={yardSpot}
+            me={me}
+            optionsById={OPTIONS_BY_ID}
+            busy={busy}
+            status={panelStatus}
+            aiState={aiState}
+            onPick={pickDesign}
+            onBuy={buyDesign}
+            onEquip={useDesign}
+            onCreate={() => {
+              clearAiError()
+              setPanelMode('create')
+            }}
+            onClose={() => closePanel(spotConfig.id)}
+          />
+        )}
 
-      {panelOpen && panelMode === 'create' && (
-        <AiCreate
-          key={spotConfig.id}
-          spot={spotConfig}
-          me={me}
-          ai={ai}
-          onCreate={createAi}
-          onRetry={retryAi}
-          onKeep={keepAi}
-          onBack={backFromAi}
-          onClose={closeAi}
-        />
-      )}
+        {panelOpen && panelMode === 'create' && (
+          <AiCreate
+            key={spotConfig.id}
+            spot={spotConfig}
+            me={me}
+            ai={ai}
+            onCreate={createAi}
+            onRetry={retryAi}
+            onKeep={keepAi}
+            onBack={backFromAi}
+            onClose={closeAi}
+          />
+        )}
 
-      {galleryOpen && me && (
-        <Gallery
-          me={me}
-          job={aiJob}
-          busy={busy}
-          status={panelStatus}
-          onUse={useFromGallery}
-          onHide={hideFromGallery}
-          onClose={() => setGalleryOpen(false)}
-        />
-      )}
+        {galleryOpen && me && (
+          <Gallery
+            me={me}
+            job={aiJob}
+            busy={busy}
+            status={panelStatus}
+            onUse={useFromGallery}
+            onHide={hideFromGallery}
+            onClose={() => setGalleryOpen(false)}
+          />
+        )}
+      </div>
 
       {/* The polite live region for the page. While a panel is open its messages are shown and
           spoken inside the dialog instead (see DesignPanel), so each message has one voice. */}
@@ -663,7 +690,17 @@ export default function ExteriorGame() {
         {announcement.scope === 'page' ? spoken : ''}
       </p>
 
-      <DemoPanel inert={dialogOpen} onChanged={afterDemo} announce={announce} />
+      <DemoPanel inert={covered} onChanged={afterDemo} announce={announce} />
+
+      {readyNotice && (
+        <ReadyNotice
+          spotLabel={SPOT_BY_ID.get(readyNotice.spotId)?.label ?? 'yard'}
+          publicId={readyNotice.publicId}
+          thumb={readyNotice.thumb}
+          freeRetry={readyNotice.freeRetry}
+          onOk={acknowledgeReady}
+        />
+      )}
     </section>
   )
 }
