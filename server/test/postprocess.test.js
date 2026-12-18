@@ -443,3 +443,43 @@ describe('the whole clean-up, as the job runner will chain it', () => {
     await assert.rejects(rejectIfBad(solid.png), { code: 'OPAQUE' })
   })
 })
+
+describe('finalize with a design store', () => {
+  // A store that keeps files in a Map, as the Blob store would, and records the content types.
+  function memoryStore() {
+    const files = new Map()
+    return {
+      files,
+      exists: async (path) => files.has(path),
+      write: async (path, bytes, contentType) => {
+        if (!files.has(path)) files.set(path, { bytes, contentType })
+      },
+      read: async (path) => files.get(path).bytes,
+    }
+  }
+
+  test('writes the five files named in POSTPROCESS.files through the store, with their content types', async () => {
+    const store = memoryStore()
+    const raw = await sharp(TRANSPARENT).modulate({ hue: 200 }).png().toBuffer()
+    const layer = await fitToBox(raw, { x: 500, y: 200, w: 500, h: 600 }, POSTPROCESS.canvas)
+    const { sha256, files } = await finalize({ raw, layer }, { store })
+
+    assert.deepEqual([...store.files.keys()].sort(), Object.values(POSTPROCESS.files).map((name) => `${sha256}/${name}`).sort())
+    assert.equal(store.files.get(`${sha256}/${files.original}`).contentType, 'image/png')
+    assert.equal(store.files.get(`${sha256}/${files.layer}`).contentType, 'image/png')
+    assert.equal(store.files.get(`${sha256}/${files.thumb}`).contentType, 'image/webp')
+    assert.deepEqual(store.files.get(`${sha256}/${files.original}`).bytes, raw)
+  })
+
+  test('a second finalize of the same answer writes nothing new', async () => {
+    const store = memoryStore()
+    let writes = 0
+    const counting = { ...store, write: async (...args) => (writes++, store.write(...args)) }
+    const raw = await sharp(TRANSPARENT).modulate({ hue: 100 }).png().toBuffer()
+    const layer = await fitToBox(raw, { x: 500, y: 200, w: 500, h: 600 }, POSTPROCESS.canvas)
+    await finalize({ raw, layer }, { store: counting })
+    assert.equal(writes, 5)
+    await finalize({ raw, layer }, { store: counting })
+    assert.equal(writes, 5)
+  })
+})

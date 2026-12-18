@@ -7,13 +7,12 @@
 // Words used below: alpha is 0 (clear) to 255 (solid). A "fully transparent" pixel has alpha
 // <= POSTPROCESS.transparentMaxAlpha (0) and an "opaque" pixel has alpha >= POSTPROCESS.opaqueMinAlpha (250).
 import { createHash } from 'node:crypto'
-import { access, mkdir, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
 import sharp from 'sharp'
 import { POSTPROCESS } from '../../shared/ai.config.js'
+import { DESIGNS_DIR, diskStore } from './designStore.js'
 
-// Where finalize keeps the pictures: server/storage/designs, wherever the process was started.
-export const DESIGNS_DIR = resolve(import.meta.dirname, '../storage/designs')
+// Where finalize keeps the pictures by default: server/storage/designs, wherever the process was started.
+export { DESIGNS_DIR }
 
 // What rejectIfBad and fitToBox throw. `code` is BLANK (nothing in the picture) or OPAQUE (a solid
 // picture with no clear background, not even after the magenta backup).
@@ -174,19 +173,7 @@ export async function fitToBox(png, box, canvas = POSTPROCESS.canvas) {
     .toBuffer()
 }
 
-const exists = (path) => access(path).then(() => true, () => false)
-
-// Writes `bytes` to `path` unless a file is already there. Never overwrites.
-async function writeOnce(path, makeBytes) {
-  if (await exists(path)) return
-  try {
-    await writeFile(path, await makeBytes(), { flag: 'wx' })
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error
-  }
-}
-
-// Stores a finished design under `<dir>/<sha256>/`, where sha256 is the hash of `raw`: what the
+// Stores a finished design under `<sha256>/` in the design store, where sha256 is the hash of `raw`: what the
 // generator sent back, before keying and fitting. The folder holds the pictures named in
 // POSTPROCESS.files:
 //   original.png  the raw answer, exactly as it came (never rewritten)
@@ -196,21 +183,25 @@ async function writeOnce(path, makeBytes) {
 // Calling it again with the same answer reuses the folder: nothing already there is rewritten,
 // and any file that went missing is made again.
 // Returns { sha256, files } where files holds the file names relative to the folder, so the
-// caller can build `/files/designs/<sha256>/<name>`. `dir` is where designs are kept (a temp
-// folder in tests); it defaults to DESIGNS_DIR.
-export async function finalize({ raw, layer }, { dir = DESIGNS_DIR } = {}) {
+// caller can build `<designs base>/<sha256>/<name>`. `store` is a design store (ai/designStore.js);
+// `dir` makes a disk store in that folder (a temp folder in tests); the default is the disk store in DESIGNS_DIR.
+export async function finalize({ raw, layer }, { dir, store = diskStore(dir ?? DESIGNS_DIR) } = {}) {
   const sha256 = createHash('sha256').update(raw).digest('hex')
-  const folder = join(dir, sha256)
-  await mkdir(folder, { recursive: true })
 
   const { files, webp } = POSTPROCESS
-  const toWebp = (picture) => picture.webp({ quality: webp.quality, alphaQuality: webp.alphaQuality }).toBuffer()
-  await writeOnce(join(folder, files.original), () => raw)
-  await writeOnce(join(folder, files.layer), () => layer)
-  for (const [key, width] of Object.entries(webp.widths)) {
-    await writeOnce(join(folder, files[key]), () => toWebp(sharp(layer).resize({ width, withoutEnlargement: true })))
+  // Writes one picture of the folder unless it is already there. Never overwrites.
+  const writeOnce = async (name, makeBytes) => {
+    const path = `${sha256}/${name}`
+    if (await store.exists(path)) return
+    await store.write(path, await makeBytes(), name.endsWith('.png') ? 'image/png' : 'image/webp')
   }
-  await writeOnce(join(folder, files.thumb), async () => {
+  const toWebp = (picture) => picture.webp({ quality: webp.quality, alphaQuality: webp.alphaQuality }).toBuffer()
+  await writeOnce(files.original, () => raw)
+  await writeOnce(files.layer, () => layer)
+  for (const [key, width] of Object.entries(webp.widths)) {
+    await writeOnce(files[key], () => toWebp(sharp(layer).resize({ width, withoutEnlargement: true })))
+  }
+  await writeOnce(files.thumb, async () => {
     const bounds = objectBounds(await readRgba(layer))
     const object = bounds ? sharp(layer).extract(bounds) : sharp(layer)
     return toWebp(object.resize({ width: webp.thumbWidth, height: webp.thumbWidth, fit: 'inside', withoutEnlargement: true }))

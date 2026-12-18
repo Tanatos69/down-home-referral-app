@@ -15,7 +15,7 @@ import { POSTPROCESS } from '../../shared/ai.config.js'
 import { isAiRef, ulidOf } from '../domain/aiDesigns.js'
 import { getOption, getSpot } from '../domain/spots.js'
 import { JobError } from './errors.js'
-import { DESIGNS_DIR } from './postprocess.js'
+import { DESIGNS_DIR, diskStore } from './designStore.js'
 
 export const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url))
 export const MANIFEST_FILE = fileURLToPath(new URL('../../shared/exterior.manifest.json', import.meta.url))
@@ -77,13 +77,13 @@ async function standardDesign(baseRef, { manifest, publicDir, placementsFile }, 
   return { design: await placeOnCanvas(join(publicDir, option.files.webp1536), rect, canvas), box }
 }
 
-async function aiDesign(db, userId, baseRef, designsDir) {
-  const row = db.prepare('select sha256, files, params from ai_designs where ulid = ? and owner_id = ?').get(ulidOf(baseRef), userId)
+async function aiDesign(db, userId, baseRef, store) {
+  const row = await db.prepare('select sha256, files, params from ai_designs where ulid = ? and owner_id = ?').get(ulidOf(baseRef), userId)
   if (!row) throw badReference('The design is not in the gallery')
   const files = JSON.parse(row.files)
   const { box } = JSON.parse(row.params)
   if (!box || !isNum(box.x) || !isNum(box.y) || !isNum(box.w) || !isNum(box.h)) throw badReference('The design has no box')
-  return { design: await readFile(join(designsDir, row.sha256, files.layer)), box }
+  return { design: await store.read(`${row.sha256}/${files.layer}`), box }
 }
 
 // Loads the references for a job: { images: [design, scene], box }. Anything that cannot be loaded
@@ -91,7 +91,7 @@ async function aiDesign(db, userId, baseRef, designsDir) {
 export async function loadReferences(
   db,
   { userId, spotId, baseRef },
-  { publicDir = PUBLIC_DIR, designsDir = DESIGNS_DIR, placementsFile = PLACEMENTS_FILE, manifestFile = MANIFEST_FILE } = {},
+  { publicDir = PUBLIC_DIR, designsDir, store = diskStore(designsDir ?? DESIGNS_DIR), placementsFile = PLACEMENTS_FILE, manifestFile = MANIFEST_FILE } = {},
 ) {
   const canvas = POSTPROCESS.canvas
   try {
@@ -100,7 +100,7 @@ export async function loadReferences(
     if (!scene) throw badReference('The scene is not in the picture list')
     const sceneImage = await sharp(join(publicDir, scene.base.webp)).resize(canvas.w, canvas.h, { fit: 'fill' }).png().toBuffer()
     const { design, box } = isAiRef(baseRef)
-      ? await aiDesign(db, userId, baseRef, designsDir)
+      ? await aiDesign(db, userId, baseRef, store)
       : await standardDesign(baseRef, { manifest, publicDir, placementsFile }, canvas)
     return { images: [design, sceneImage], box }
   } catch (error) {
