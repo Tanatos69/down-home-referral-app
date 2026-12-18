@@ -136,7 +136,7 @@ function fillEveryTable(db) {
   db.exec('update users set day_offset = 3, last_visit = \'2026-12-19\', blooms = 40')
 }
 
-test('POST /api/demo/reset puts the member back to the seed and clears every per-user table', async (t) => {
+test('POST /api/demo/reset puts the member back to the starting point and clears every per-user table', async (t) => {
   const { base, db } = await start(t)
   await post(base, 'order', { dollars: 100 })
   await post(base, 'friend-join')
@@ -151,7 +151,7 @@ test('POST /api/demo/reset puts the member back to the seed and clears every per
     pointBalance: 350,
     availablePoints: 350,
     totalEarned: 350,
-    blooms: 3,
+    blooms: 0, // the seed's 3 and the starter order's 32 paid for the two Cottage spots
     house: 'cottage',
     level: 1,
     xp: 0,
@@ -160,18 +160,26 @@ test('POST /api/demo/reset puts the member back to the seed and clears every per
   const user = db.prepare('select * from users where id = 1').get()
   assert.equal(user.day_offset, 0)
   assert.equal(user.last_visit, null)
+  // What is left is the starting point and nothing else: the two Cottage spots, opened by the
+  // starter order (unlocking is logged), and the ledger rows that say so.
+  const left = { points_ledger: 1, blooms_ledger: 4, unlocked_spots: 2, events: 2 }
   for (const [table, column] of PER_USER_TABLES) {
-    const expected = table === 'points_ledger' || table === 'blooms_ledger' ? 1 : 0
     const count = db.prepare(`select count(*) as n from ${table} where ${column} = 1`).get().n
-    assert.equal(count, expected, table)
+    assert.equal(count, left[table] ?? 0, table)
   }
-  // The one row left in each ledger is the opening balance.
   assert.deepEqual(db.prepare('select kind, amount from points_ledger').all().map((r) => ({ ...r })), [
     { kind: 'opening', amount: 350 },
   ])
-  assert.deepEqual(db.prepare('select reason, amount from blooms_ledger').all().map((r) => ({ ...r })), [
+  assert.deepEqual(db.prepare('select reason, amount from blooms_ledger order by id').all().map((r) => ({ ...r })), [
     { reason: 'opening', amount: 3 },
+    { reason: 'starter_order', amount: 32 },
+    { reason: 'unlock', amount: -15 },
+    { reason: 'unlock', amount: -20 },
   ])
+  assert.deepEqual(
+    db.prepare('select spot_id from unlocked_spots order by spot_id').all().map((r) => r.spot_id),
+    ['cottage-flowers', 'cottage-path'],
+  )
 })
 
 test('reset works on a fresh database and can be repeated', async (t) => {

@@ -22,6 +22,13 @@ export const SEED_USER = {
   blooms: 3,
 }
 
+// Where the proof of concept starts: the member has already placed an order. The blooms from it are
+// in the bank, so the first spots open straight away and there is something to decorate. With the 3 the
+// seed member already has, 32 makes 35: the Path (15) plus the Flower beds (20), the two Cottage spots,
+// so the member starts in the Cottage with nothing else open. Used on a first start and by the demo
+// "reset"; the seed above stays as it is.
+export const STARTER = { blooms: 32 }
+
 // Points (rules page). An order counts for at most `orderCapDollars`. `perDollar` is
 // points per dollar before the house boost: your own orders, a friend's first order and
 // a friend's later orders. A friend who joins with your link is worth `friendJoin` points.

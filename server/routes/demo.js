@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { SEED_USER } from '../../shared/game.config.js'
 import { resetSeedUser } from '../db/index.js'
+import { giveStarterOrder } from '../domain/starter.js'
 import { skipDay } from '../domain/clock.js'
 import { GameError } from '../domain/errors.js'
 import { readMe } from '../domain/me.js'
@@ -57,6 +58,7 @@ export function demoRouter(db) {
 
   router.post('/demo/reset', (req, res) => {
     resetSeedUser(db)
+    giveStarterOrder(db, userId) // back to the start: the first order's blooms, the first spots open
     res.json({ me: readMe(db, userId) })
   })
 

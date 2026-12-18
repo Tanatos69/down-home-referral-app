@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
 import { recoverStaleJobs } from './ai/jobs.js'
 import { openDb } from './db/index.js'
+import { giveStarterOrder, isUntouched } from './domain/starter.js'
 
 // Optional secrets and settings live in referral-app/.env (gitignored). Variables
 // already in the environment win. Imported modules must read process.env lazily
@@ -12,6 +13,9 @@ try {
 
 // The database is a single file next to this script unless DB_FILE says otherwise
 const db = openDb(process.env.DB_FILE ?? fileURLToPath(new URL('./data.db', import.meta.url)))
+
+// A new database starts where the member has already placed an order and can decorate at once.
+if (isUntouched(db)) giveStarterOrder(db)
 const port = process.env.PORT ?? 3001
 
 // PLACEMENTS_FILE moves where the dev placement tool saves (default shared/placements.json).
