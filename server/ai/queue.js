@@ -1,6 +1,7 @@
 // The in-process job queue: jobs wait here until a worker is free, at most `concurrency` run at once
 // and at most `perMinute` start in any `windowMs` (a minute). It lives in memory, so a restart
 // forgets it; resume() puts back what the database still shows as unfinished.
+import { waitUntil as vercelWaitUntil } from '@vercel/functions'
 import { AI_RULES } from '../../shared/ai.config.js'
 import { sqlTime } from '../domain/aiDesigns.js'
 import { ACTIVE_STATUSES, runJob } from './jobs.js'
@@ -60,11 +61,11 @@ export function createJobQueue(
     // Queues every job the database shows as unfinished, oldest first; one that was already running when
     // the server stopped goes back to 'queued' and starts again. Call it once at start, after
     // recoverStaleJobs has failed the ones that are too old. Returns their ids.
-    resume() {
-      const rows = db.prepare(`select id, status from ai_jobs where status in (${ACTIVE_SQL}) order by created_at, rowid`).all()
+    async resume() {
+      const rows = await db.prepare(`select id, status from ai_jobs where status in (${ACTIVE_SQL}) order by created_at, seq`).all()
       for (const row of rows) {
         if (row.status !== 'queued') {
-          db.prepare("update ai_jobs set status = 'queued', updated_at = ? where id = ?").run(sqlTime(new Date()), row.id)
+          await db.prepare("update ai_jobs set status = 'queued', updated_at = ? where id = ?").run(sqlTime(new Date()), row.id)
         }
         this.enqueue(row.id)
       }
@@ -75,6 +76,29 @@ export function createJobQueue(
     idle() {
       if (running === 0 && waiting.length === 0) return Promise.resolve()
       return new Promise((resolve) => idlers.push(resolve))
+    },
+  }
+}
+
+// The queue for Vercel: a job runs inside `waitUntil`, which keeps the function alive after it has answered
+// the request, up to the function's maxDuration. There is no memory shared between requests, so there is no
+// waiting list: the one-job-per-member rule and the daily caps (checked when the job is created) are the limits.
+// `waitUntil` is injectable for tests. Returns the same shape as createJobQueue.
+export function createWaitUntilQueue(db, runOptions = {}, { waitUntil = vercelWaitUntil } = {}) {
+  const running = new Set()
+  return {
+    enqueue(jobId) {
+      const work = runJob(db, jobId, runOptions).catch((error) => console.error(`[ai] job ${jobId} threw:`, error))
+      running.add(work)
+      work.finally(() => running.delete(work))
+      waitUntil(work)
+    },
+    // Nothing is remembered between instances; stale jobs are failed (and refunded) by recoverStaleJobs.
+    async resume() {
+      return []
+    },
+    async idle() {
+      while (running.size > 0) await Promise.allSettled([...running])
     },
   }
 }
