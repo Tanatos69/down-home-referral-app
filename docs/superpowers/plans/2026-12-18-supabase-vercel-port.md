@@ -192,13 +192,15 @@
 
 ### Task 8: Check the code against the real Supabase database
 
-**Files:** none in git (a local `.env` line only).
+**What changed from the first draft:** the MCP role cannot change the `postgres` password ("Only superusers can alter privileged roles"), and the sandbox resets raw Postgres connections to Supabase hosts, so the local app cannot be run against Supabase from this machine. The real-database check is split in two: the schema and key statements are validated here through the MCP; the pooler connection and the concurrency check run from Vercel's side in Task 9.
 
-- [ ] **Step 1: Set a known database password.** Generate it with `openssl rand -base64 24 | tr -d '/+='` into a shell variable, run `alter role postgres with password '<it>'` through the Supabase `execute_sql` tool on project `izpbqiydzgbzjdflsczl`. Never print it.
-- [ ] **Step 2: Find the pooled connection string.** Transaction pooler, port 6543, user `postgres.izpbqiydzgbzjdflsczl`. Try hosts `aws-0-us-east-1.pooler.supabase.com` then `aws-1-us-east-1.pooler.supabase.com` with `node -e` + `pg` and `select 1`; the right host answers (a wrong one says "Tenant or user not found"). If neither works, ask Frank to copy the "Transaction pooler" string from the dashboard Connect button. Append `DATABASE_URL=...` to `.env` with `printf >>` (never read the file).
-- [ ] **Step 3: Run the app against Supabase** (`DATABASE_URL` set, `AI_MODE=mock`, `PORT=3101`, scratch port): `/api/health` ok; `/api/me` shows the starter state; place a $100 order with the demo route, pick a design, then send two `POST /api/ai/jobs` at once with different `Idempotency-Key` values (mock AI): one 200, one 409 `JOB_ACTIVE`; after both settle, `select count(*) from points_ledger where hold_state = 'active'` is 0 and only one `ai_job_start` event exists.
-- [ ] **Step 4: Security and performance advisors.** Run `get_advisors` (security) on the project: no table without row level security. Fix `schema.sql` and re-run if any is reported. Record the result.
-- [ ] **Step 5: Reset the remote data** with the demo reset route so Frank's first look starts clean, and stop the server I started (by pid).
+**Files:** none in git.
+
+- [x] **Step 1: A dedicated database role.** Created `referral_app` (login, no superuser, no bypass of row level security) through `execute_sql`, with the password supplied as a precomputed SCRAM-SHA-256 verifier so the plain password never appeared in chat. The plain password is in the session scratchpad only (mode 600). Granted `usage, create` on schema `public`.
+- [x] **Step 2: Schema and key statements on real Postgres 17.** Applied the whole of `schema.sql` plus sample SQL in a throwaway schema: `for update`, `on conflict do nothing`, `nextval(pg_get_serial_sequence(...))`, `greatest(0, ...)`, identity columns and row level security all worked, and 13 of 13 tables had row level security on. Dropped the throwaway schema afterwards (0 left over).
+- [ ] **Step 3: Pooler connection and concurrency (moves to Task 9 Step 4).** `/api/health` on the preview proves the pooler string and password. If the host is wrong the error appears there; try `aws-0-us-east-1` then `aws-1-us-east-1` (port 6543, user `referral_app.izpbqiydzgbzjdflsczl`), or ask Frank for the "Transaction pooler" string from the Connect button. The preview runs `AI_MODE=mock`, so two simultaneous `POST /api/ai/jobs` with different `Idempotency-Key` values cost nothing: one 200, one 409 `JOB_ACTIVE`, then `select count(*) from points_ledger where hold_state = 'active'` is 0 and only one `ai_job_start` event exists.
+- [ ] **Step 4: Security advisors** (`get_advisors`, security) once the first deploy has created the real tables in `public`: no table without row level security. Fix `schema.sql` and redeploy if anything is reported.
+- [ ] **Step 5: Reset the remote data** with the demo reset route so Frank's first look starts clean.
 
 ### Task 9: Vercel project, storage, environment and preview deploy
 

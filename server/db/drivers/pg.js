@@ -15,6 +15,7 @@ export function openPg(connectionString) {
     connectionString,
     max: 4,
     idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 5000, // a paused or unreachable database fails in 5 seconds instead of hanging
     // Supabase's pooler uses a certificate our machine has no root for, so the connection is
     // encrypted but the host is not verified.
     ssl: local ? false : { rejectUnauthorized: false },
