@@ -36,3 +36,6 @@ server/storage/
 # the placement tool shows next to a scene are left out.
 public/exterior/**/example.*
 .superpowers/
+
+# Local database (PGlite)
+server/pgdata/
