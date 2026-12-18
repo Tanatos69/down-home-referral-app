@@ -19,7 +19,7 @@ Node 24 or newer (developed on 26). On this Mac Node comes from nvm, and a fresh
 ```sh
 npm install
 npm --prefix server install
-cp .env.example .env   # optional: only needed for live AI (AI_MODE=live)
+cp .env.example .env   # then put the Seedream key in ARK_API_KEY. AI is live: every design is made by Seedream
 ```
 
 `.env` is gitignored. Never commit it.
@@ -38,7 +38,9 @@ Set VITE_FEATURE_YARD=1 to show the yard (e.g. `VITE_FEATURE_YARD=1 npm run dev:
 
 Check the server: <http://localhost:3001/api/health> and <http://localhost:3001/api/me>.
 
-The database is `server/data.db`, created on first start and seeded with the mock member (Frank). Delete the file to start over. Set `DB_FILE` to use another file and `PORT` to use another port.
+The database is `server/data.db`, created on first start and seeded with the mock member (Frank). A new database starts where Frank has already placed an order: the first two Cottage spots are open and ready for a first design. The demo panel's Reset goes back to that point (or delete the file to start over). Set `DB_FILE` to use another file and `PORT` to use another port.
+
+AI designs cost real credits (about 2 to 3 minutes each, 100 points in the game). A member can make 3 a day; the demo panel's "skip a day" gives 3 more. For a run with no cost (tests, or trying the screens), start the server with `AI_MODE=mock`.
 
 ## Test and build
 
