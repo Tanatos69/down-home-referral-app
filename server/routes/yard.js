@@ -20,34 +20,34 @@ export function yardRouter(db) {
   const router = Router()
   const userId = SEED_USER.id
 
-  const answer = (house) => ({ ...getYard(db, userId, house), me: readMe(db, userId) })
+  const answer = async (house) => ({ ...(await getYard(db, userId, house)), me: await readMe(db, userId) })
 
-  router.get('/yard/:house', (req, res) => {
-    res.json(answer(req.params.house))
+  router.get('/yard/:house', async (req, res) => {
+    res.json(await answer(req.params.house))
   })
 
-  router.post('/yard/pick', (req, res) => {
+  router.post('/yard/pick', async (req, res) => {
     const { spotId, optionId } = req.body ?? {}
-    pickFree(db, userId, spotId, optionId)
-    res.json(answer(getSpot(spotId).house))
+    await pickFree(db, userId, spotId, optionId)
+    res.json(await answer(getSpot(spotId).house))
   })
 
-  router.post('/yard/buy', (req, res) => {
+  router.post('/yard/buy', async (req, res) => {
     const { optionId } = req.body ?? {}
-    buyDesign(db, userId, optionId)
-    res.json(answer(getOption(optionId).spot.house))
+    await buyDesign(db, userId, optionId)
+    res.json(await answer(getOption(optionId).spot.house))
   })
 
-  router.post('/yard/equip', (req, res) => {
+  router.post('/yard/equip', async (req, res) => {
     const { spotId, designRef } = req.body ?? {}
-    equip(db, userId, spotId, designRef)
-    res.json(answer(getSpot(spotId).house))
+    await equip(db, userId, spotId, designRef)
+    res.json(await answer(getSpot(spotId).house))
   })
 
-  router.post('/yard/revealed', (req, res) => {
+  router.post('/yard/revealed', async (req, res) => {
     const { spotId } = req.body ?? {}
-    markRevealed(db, userId, spotId)
-    res.json(answer(getSpot(spotId).house))
+    await markRevealed(db, userId, spotId)
+    res.json(await answer(getSpot(spotId).house))
   })
 
   return router

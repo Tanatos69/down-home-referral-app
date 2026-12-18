@@ -33,9 +33,9 @@ async function start(t, { generator, useDefaultGenerator = false } = {}) {
   withEnv(t, { AI_MODE: undefined, NODE_ENV: undefined })
   t.after(() => setMockMode('success'))
   const files = await makeAiFiles(t)
-  const db = openDb(':memory:')
-  recordOrder(db, 1, 120)
-  pickFree(db, 1, 'cottage-path', 'cottage-path-1')
+  const db = await openDb(':memory:')
+  await recordOrder(db, 1, 120)
+  await pickFree(db, 1, 'cottage-path', 'cottage-path-1')
   const calls = []
   const counting = (request, options) => (calls.push(request), (generator ?? okGenerator)(request, options))
   const app = createApp(db, {
@@ -62,8 +62,9 @@ const post = (base, path, body = {}, headers = {}) => send(base, 'POST', path, b
 const createJob = (base, key, body = { spotId: 'cottage-path', chips: { colour: 'warm' } }) =>
   post(base, '/api/ai/jobs', body, key === undefined ? {} : { 'Idempotency-Key': key })
 
-const activeHolds = (db) => db.prepare("select count(*) as n from points_ledger where hold_state = 'active'").get().n
-const eventNames = (db) => db.prepare('select name from events order by id').all().map((e) => e.name).filter((name) => name.startsWith('ai_'))
+const activeHolds = async (db) => (await db.prepare("select count(*) as n from points_ledger where hold_state = 'active'").get()).n
+const eventNames = async (db) =>
+  (await db.prepare('select name from events order by id').all()).map((e) => e.name).filter((name) => name.startsWith('ai_'))
 
 // ---------- POST /api/ai/jobs ----------
 
@@ -75,7 +76,7 @@ test('POST /api/ai/jobs needs the Idempotency-Key header', async (t) => {
   assert.equal(typeof none.body.error, 'string')
   assert.equal((await createJob(base, '')).status, 400)
   assert.equal((await createJob(base, 'x'.repeat(201))).status, 400)
-  assert.equal(activeHolds(db), 0)
+  assert.equal(await activeHolds(db), 0)
 })
 
 test('POST /api/ai/jobs queues a job, holds the price, and the job becomes ready with a public id', async (t) => {
@@ -102,7 +103,7 @@ test('POST /api/ai/jobs queues a job, holds the price, and the job becomes ready
   assert.equal(done.body.freeRetryAvailable, true)
   assert.equal(done.body.me.pointBalance, 490)
   assert.equal(done.body.me.availablePoints, 490)
-  assert.equal(activeHolds(db), 0)
+  assert.equal(await activeHolds(db), 0)
 
   // The design's pictures are served.
   const thumb = await fetch(`${base}${done.body.design.files.thumb}`)
@@ -118,8 +119,8 @@ test('Review focus 1: the same Idempotency-Key twice is one job and one hold, an
   assert.equal(first.status, 200)
   assert.equal(second.status, 200)
   assert.equal(second.body.jobId, first.body.jobId)
-  assert.equal(activeHolds(db), 1)
-  assert.equal(db.prepare('select count(*) as n from ai_jobs').get().n, 1)
+  assert.equal(await activeHolds(db), 1)
+  assert.equal((await db.prepare('select count(*) as n from ai_jobs').get()).n, 1)
 
   await queue.idle()
   assert.equal(calls.length, 1)
@@ -127,7 +128,7 @@ test('Review focus 1: the same Idempotency-Key twice is one job and one hold, an
   assert.equal(again.body.jobId, first.body.jobId)
   assert.equal(again.body.status, 'ready')
   assert.equal(calls.length, 1)
-  assert.equal(db.prepare("select count(*) as n from points_ledger where kind = 'ai_hold'").get().n, 1)
+  assert.equal((await db.prepare("select count(*) as n from points_ledger where kind = 'ai_hold'").get()).n, 1)
   assert.equal(again.body.me.pointBalance, 490)
 })
 
@@ -148,15 +149,15 @@ test('errors are { error, code } with the status each code means', async (t) => 
   assert.deepEqual([active.status, active.body.code], [409, 'JOB_ACTIVE'])
   assert.equal(active.body.jobId, first.body.jobId, 'tells the client which job is running')
 
-  db.exec("update ai_jobs set status = 'failed'")
-  db.exec('update users set point_balance = 50')
+  await db.exec("update ai_jobs set status = 'failed'")
+  await db.exec('update users set point_balance = 50')
   const poor = await createJob(base, 'k7')
   assert.deepEqual([poor.status, poor.body.code], [409, 'INSUFFICIENT_POINTS'])
 
-  db.exec('update users set point_balance = 5000')
-  const { game_day } = db.prepare('select game_day from ai_jobs').get()
+  await db.exec('update users set point_balance = 5000')
+  const { game_day } = await db.prepare('select game_day from ai_jobs').get()
   for (const n of [1, 2, 3]) {
-    db.prepare("insert into ai_jobs (id, user_id, spot_id, idempotency_key, status, game_day) values (?, 1, 'cottage-path', ?, 'ready', ?)").run(`x${n}`, `x${n}`, game_day)
+    await db.prepare("insert into ai_jobs (id, user_id, spot_id, idempotency_key, status, game_day) values (?, 1, 'cottage-path', ?, 'ready', ?)").run(`x${n}`, `x${n}`, game_day)
   }
   const limit = await createJob(base, 'k8')
   assert.deepEqual([limit.status, limit.body.code], [429, 'DAILY_LIMIT'])
@@ -180,7 +181,7 @@ test('a free retry through the route: retryOf, no new hold, one per paid job', a
 
   const second = await createJob(base, 'r2', { retryOf: paid.body.jobId })
   assert.deepEqual([second.status, second.body.code], [403, 'NOT_ALLOWED'])
-  assert.deepEqual(eventNames(db), ['ai_job_start', 'ai_job_success', 'ai_retry', 'ai_job_success'])
+  assert.deepEqual(await eventNames(db), ['ai_job_start', 'ai_job_success', 'ai_retry', 'ai_job_success'])
 })
 
 // ---------- GET /api/ai/jobs/:id ----------
@@ -188,8 +189,8 @@ test('a free retry through the route: retryOf, no new hold, one per paid job', a
 test('GET /api/ai/jobs/:id is a 404 for a job that does not exist or belongs to someone else', async (t) => {
   const { base, db } = await start(t)
   assert.equal((await get(base, '/api/ai/jobs/no-such-job')).status, 404)
-  db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
-  db.exec("insert into ai_jobs (id, user_id, spot_id, idempotency_key) values ('theirs', 2, 'cottage-path', 'k')")
+  await db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
+  await db.exec("insert into ai_jobs (id, user_id, spot_id, idempotency_key) values ('theirs', 2, 'cottage-path', 'k')")
   assert.equal((await get(base, '/api/ai/jobs/theirs')).status, 404)
 })
 
@@ -211,12 +212,12 @@ test('GET /api/ai/jobs/:id shows a queued job as queued, and a failed one as ref
 test('GET /api/ai/jobs/:id fails and refunds a job that has been stuck for over 90 s', async (t) => {
   const { base, db } = await start(t, { generator: () => new Promise(() => {}) })
   const created = await createJob(base, 's1')
-  db.exec("update ai_jobs set status = 'painting', updated_at = datetime('now', '-120 seconds')")
+  await db.exec("update ai_jobs set status = 'painting', updated_at = to_char(timezone('utc', now()) - interval '120 seconds', 'YYYY-MM-DD HH24:MI:SS')")
   const stuck = await get(base, `/api/ai/jobs/${created.body.jobId}`)
   assert.equal(stuck.body.status, 'failed')
   assert.equal(stuck.body.refunded, true)
   assert.equal(stuck.body.me.availablePoints, 590)
-  assert.equal(activeHolds(db), 0)
+  assert.equal(await activeHolds(db), 0)
 })
 
 // ---------- GET /api/ai/jobs/active ----------
@@ -227,7 +228,13 @@ test('GET /api/ai/jobs/active gives the job that is not over, or null (a reload 
   assert.deepEqual([none.status, none.body], [200, { job: null }])
 
   const created = await createJob(base, 'a1')
-  await new Promise((resolve) => setTimeout(resolve, 20)) // the queue starts the job: it is past 'queued'
+  // The queue starts the job in the background. Each step is a few database round trips, so wait
+  // until it reaches 'painting' (the generator never finishes here, so that state holds).
+  for (let i = 0; i < 150; i++) {
+    const row = await db.prepare('select status from ai_jobs where id = ?').get(created.body.jobId)
+    if (row.status === 'painting') break
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
   const active = await get(base, '/api/ai/jobs/active')
   assert.equal(active.status, 200)
   assert.equal(active.body.job.jobId, created.body.jobId)
@@ -240,20 +247,20 @@ test('GET /api/ai/jobs/active gives the job that is not over, or null (a reload 
   assert.deepEqual(active.body.job, (await get(base, `/api/ai/jobs/${created.body.jobId}`)).body)
 
   // Another member's job is not mine; a job that is over is not active.
-  db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
-  db.exec("insert into ai_jobs (id, user_id, spot_id, idempotency_key, status) values ('theirs', 2, 'cottage-path', 'k', 'painting')")
+  await db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
+  await db.exec("insert into ai_jobs (id, user_id, spot_id, idempotency_key, status) values ('theirs', 2, 'cottage-path', 'k', 'painting')")
   assert.equal((await get(base, '/api/ai/jobs/active')).body.job.jobId, created.body.jobId)
-  db.exec("update ai_jobs set status = 'ready' where id = '" + created.body.jobId + "'")
+  await db.exec("update ai_jobs set status = 'ready' where id = '" + created.body.jobId + "'")
   assert.deepEqual((await get(base, '/api/ai/jobs/active')).body, { job: null })
 })
 
 test('GET /api/ai/jobs/active fails a job that has been stuck for over 90 s instead of showing it', async (t) => {
   const { base, db } = await start(t, { generator: () => new Promise(() => {}) })
   const created = await createJob(base, 'a2')
-  db.exec("update ai_jobs set status = 'painting', updated_at = datetime('now', '-120 seconds')")
+  await db.exec("update ai_jobs set status = 'painting', updated_at = to_char(timezone('utc', now()) - interval '120 seconds', 'YYYY-MM-DD HH24:MI:SS')")
   assert.deepEqual((await get(base, '/api/ai/jobs/active')).body, { job: null })
   assert.equal((await get(base, `/api/ai/jobs/${created.body.jobId}`)).body.status, 'failed')
-  assert.equal(activeHolds(db), 0)
+  assert.equal(await activeHolds(db), 0)
 })
 
 test('GET /api/ai/jobs/active also gives the newest ready design that has not been kept, retried or hidden', async (t) => {
@@ -281,15 +288,15 @@ test('GET /api/ai/jobs/active also gives the newest ready design that has not be
   // job is ever offered.
   await post(base, '/api/yard/equip', { spotId: 'cottage-path', designRef: second.designRef })
   assert.equal(await active(), null, 'kept')
-  db.exec('update users set point_balance = 5000')
+  await db.exec('update users set point_balance = 5000')
   const third = await oneDesign(base, queue, 'u3')
   assert.equal((await active()).jobId, third.jobId)
   await post(base, `/api/gallery/${encodeURIComponent(third.designRef)}/hide`)
   assert.equal(await active(), null, 'hidden')
-  assert.equal(db.prepare("select count(*) as n from ai_jobs where status = 'ready'").get().n, 3)
+  assert.equal((await db.prepare("select count(*) as n from ai_jobs where status = 'ready'").get()).n, 3)
 
   // A running job comes first.
-  db.exec("update ai_jobs set status = 'painting' where id = '" + third.jobId + "'")
+  await db.exec("update ai_jobs set status = 'painting' where id = '" + third.jobId + "'")
   assert.equal((await active()).jobId, third.jobId)
 })
 
@@ -365,12 +372,12 @@ test('the yard lists the new design, and keeping it (equip) puts it on show and 
   const kept = await post(base, '/api/yard/equip', { spotId: 'cottage-path', designRef: job.designRef })
   assert.equal(kept.status, 200)
   assert.equal(pathSpot(kept.body).equipped, job.designRef)
-  assert.deepEqual(eventNames(db).slice(-2), ['ai_job_success', 'ai_keep'])
+  assert.deepEqual((await eventNames(db)).slice(-2), ['ai_job_success', 'ai_keep'])
 })
 
 test('GET /api/gallery lists the AI designs (newest first) and the standard designs the member owns', async (t) => {
   const { base, db, queue } = await start(t)
-  db.exec('update users set point_balance = 5000')
+  await db.exec('update users set point_balance = 5000')
   const first = await oneDesign(base, queue, 'g1')
   const second = await oneDesign(base, queue, 'g2')
 
@@ -424,24 +431,24 @@ test('POST /api/gallery/:id/hide is a 404 for an unknown design, a standard one 
   const { base, db } = await start(t)
   assert.equal((await post(base, '/api/gallery/ai:NOSUCHDESIGN/hide')).status, 404)
   assert.equal((await post(base, '/api/gallery/cottage-path-1/hide')).status, 404)
-  db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
-  db.exec(
+  await db.exec("insert into users (id, first_name, referral_code) values (2, 'Ann', 'ANN-DH')")
+  await db.exec(
     `insert into ai_designs (ulid, public_id, owner_id, spot_id, sha256, files, params)
      values ('THEIRS', 'DH-COTTAGE-PATH-000099', 2, 'cottage-path', 'abc', '{}', '{}')`,
   )
   assert.equal((await post(base, '/api/gallery/ai:THEIRS/hide')).status, 404)
-  assert.equal(db.prepare("select hidden from ai_designs where ulid = 'THEIRS'").get().hidden, 0)
+  assert.equal((await db.prepare("select hidden from ai_designs where ulid = 'THEIRS'").get()).hidden, 0)
 })
 
 test('POST /api/demo/reset clears the member\'s jobs and AI designs', async (t) => {
   const { base, db, queue } = await start(t)
   await oneDesign(base, queue)
-  assert.equal(db.prepare('select count(*) as n from ai_designs').get().n, 1)
+  assert.equal((await db.prepare('select count(*) as n from ai_designs').get()).n, 1)
   const reset = await post(base, '/api/demo/reset')
   assert.equal(reset.status, 200)
-  assert.equal(db.prepare('select count(*) as n from ai_designs').get().n, 0)
-  assert.equal(db.prepare('select count(*) as n from ai_jobs').get().n, 0)
-  assert.equal(db.prepare("select count(*) as n from owned_designs where source = 'ai'").get().n, 0)
+  assert.equal((await db.prepare('select count(*) as n from ai_designs').get()).n, 0)
+  assert.equal((await db.prepare('select count(*) as n from ai_jobs').get()).n, 0)
+  assert.equal((await db.prepare("select count(*) as n from owned_designs where source = 'ai'").get()).n, 0)
   assert.equal(reset.body.me.pointBalance, 350)
 })
 

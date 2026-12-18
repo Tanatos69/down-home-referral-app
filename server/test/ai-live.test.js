@@ -23,10 +23,10 @@ function live(t) {
 
 async function world(t) {
   const { publicDir, placementsFile, designsDir } = await makeAiFiles(t)
-  const db = openDb(':memory:')
-  recordOrder(db, 1, 120)
-  pickFree(db, 1, 'cottage-path', 'cottage-path-1')
-  const { jobId } = createJob(db, 1, { spotId: 'cottage-path', chips: { colour: 'warm' }, idempotencyKey: 'k1' })
+  const db = await openDb(':memory:')
+  await recordOrder(db, 1, 120)
+  await pickFree(db, 1, 'cottage-path', 'cottage-path-1')
+  const { jobId } = await createJob(db, 1, { spotId: 'cottage-path', chips: { colour: 'warm' }, idempotencyKey: 'k1' })
   return {
     db,
     jobId,
@@ -55,8 +55,8 @@ test('a live job is given 4 minutes, not 90 seconds: the upload alone can take 3
   t.mock.timers.tick(1)
   await running
 
-  assert.equal(w.job().status, 'failed')
-  assert.equal(w.job().error, 'TIMEOUT')
+  assert.equal((await w.job()).status, 'failed')
+  assert.equal((await w.job()).error, 'TIMEOUT')
 })
 
 test('the stale-job check, which runs on every poll, leaves a live job alone for the same 4 minutes', async (t) => {
@@ -68,12 +68,12 @@ test('the stale-job check, which runs on every poll, leaves a live job alone for
       .prepare("update ai_jobs set status = 'painting', updated_at = ? where id = ?")
       .run(new Date(now.getTime() - seconds * 1000).toISOString().slice(0, 19).replace('T', ' '), w.jobId)
 
-  paintingSince(180)
-  assert.deepEqual(recoverStaleJobs(w.db, now), [])
-  assert.equal(w.job().status, 'painting')
+  await paintingSince(180)
+  assert.deepEqual(await recoverStaleJobs(w.db, now), [])
+  assert.equal((await w.job()).status, 'painting')
 
-  paintingSince(250)
-  assert.deepEqual(recoverStaleJobs(w.db, now), [w.jobId])
+  await paintingSince(250)
+  assert.deepEqual(await recoverStaleJobs(w.db, now), [w.jobId])
 })
 
 test('the Seedream client waits 4 minutes too', async (t) => {
@@ -90,7 +90,7 @@ test('a failed job records what Seedream said and which step it was on', async (
     throw new SeedreamError('HTTP_400', message, 400)
   })
 
-  const event = w.db.prepare("select data from events where name = 'ai_job_fail'").get()
+  const event = await w.db.prepare("select data from events where name = 'ai_job_fail'").get()
   const data = JSON.parse(event.data)
   assert.equal(data.error, 'HTTP_400')
   assert.equal(data.detail, message)

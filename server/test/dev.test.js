@@ -14,7 +14,7 @@ async function start(t) {
   const dir = mkdtempSync(join(tmpdir(), 'referral-placements-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const placementsFile = join(dir, 'placements.json')
-  const server = createApp(openDb(':memory:'), { placementsFile }).listen(0)
+  const server = createApp(await openDb(':memory:'), { placementsFile }).listen(0)
   await once(server, 'listening')
   t.after(() => server.close())
   return { base: `http://localhost:${server.address().port}`, placementsFile }

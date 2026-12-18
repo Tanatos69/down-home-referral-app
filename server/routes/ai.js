@@ -26,22 +26,22 @@ export function aiRouter(db, { queue }) {
   const router = Router()
   const userId = SEED_USER.id
 
-  router.post('/ai/jobs', (req, res) => {
+  router.post('/ai/jobs', async (req, res) => {
     const { spotId, chips, retryOf } = req.body ?? {}
-    const { jobId, status, created } = createJob(db, userId, { spotId, chips, retryOf, idempotencyKey: req.get('Idempotency-Key') })
+    const { jobId, status, created } = await createJob(db, userId, { spotId, chips, retryOf, idempotencyKey: req.get('Idempotency-Key') })
     if (created) queue.enqueue(jobId)
-    res.json({ jobId, status, me: readMe(db, userId) })
+    res.json({ jobId, status, me: await readMe(db, userId) })
   })
 
   // Before '/ai/jobs/:id', or "active" would be read as a job id.
-  router.get('/ai/jobs/active', (req, res) => {
-    const job = readActiveJob(db, userId)
-    res.json({ job: job && { ...job, me: readMe(db, userId) } })
+  router.get('/ai/jobs/active', async (req, res) => {
+    const job = await readActiveJob(db, userId)
+    res.json({ job: job && { ...job, me: await readMe(db, userId) } })
   })
 
-  router.get('/ai/jobs/:id', (req, res) => {
-    recoverStaleJobs(db) // a job a restart left behind shows as failed (and refunded) once it is older than the job timeout
-    res.json({ ...readJob(db, userId, req.params.id), me: readMe(db, userId) })
+  router.get('/ai/jobs/:id', async (req, res) => {
+    await recoverStaleJobs(db) // a job whose process is gone (a restart, a function that was stopped) shows as failed, and refunded, once it is older than the job timeout
+    res.json({ ...(await readJob(db, userId, req.params.id)), me: await readMe(db, userId) })
   })
 
   router.use('/ai/mock-mode', (req, res, next) => {

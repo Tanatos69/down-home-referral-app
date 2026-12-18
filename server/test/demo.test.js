@@ -6,7 +6,8 @@ import { PER_USER_TABLES, openDb } from '../db/index.js'
 import { createApp } from '../app.js'
 import { chargeHold, holdPoints } from '../domain/points.js'
 
-async function start(t, db = openDb(':memory:')) {
+async function start(t) {
+  const db = await openDb(':memory:')
   const server = createApp(db).listen(0)
   await once(server, 'listening')
   t.after(() => server.close())
@@ -82,7 +83,7 @@ test('POST /api/demo/skip-day moves the game day one day forward', async (t) => 
 
   const second = await post(base, 'skip-day')
   assert.equal(second.body.dayOffset, 2)
-  assert.equal(db.prepare('select day_offset from users where id = 1').get().day_offset, 2)
+  assert.equal((await db.prepare('select day_offset from users where id = 1').get()).day_offset, 2)
   const gap = (new Date(second.body.gameDay) - new Date(first.body.gameDay)) / 86400000
   assert.equal(gap, 1)
 })
@@ -115,9 +116,9 @@ test('the demo routes answer 400 for bad input and 404 or 409 for orders that ca
 })
 
 // One row in every per-user table, so a reset has something to remove from each.
-function fillEveryTable(db) {
-  db.exec(`
-    insert or ignore into unlocked_spots (user_id, spot_id) values (1, 'cottage-path'); -- the orders above may have unlocked it
+async function fillEveryTable(db) {
+  await db.exec(`
+    insert into unlocked_spots (user_id, spot_id) values (1, 'cottage-path') on conflict do nothing; -- the orders above may have unlocked it
     insert into equipped (user_id, spot_id, design_ref) values (1, 'cottage-path', 'cottage-path-1');
     insert into owned_designs (user_id, design_ref, spot_id, source) values (1, 'cottage-path-1', 'cottage-path', 'design');
     insert into ai_designs (ulid, public_id, owner_id, spot_id, sha256, files, params)
@@ -127,20 +128,20 @@ function fillEveryTable(db) {
     insert into keepsakes (user_id, keepsake, level) values (1, 'gnome', 2);
     insert into visitors_met (user_id, visitor_id) values (1, 'robin');
   `)
-  const hold = holdPoints(db, 1, 100, 'job-1')
-  chargeHold(db, hold)
-  db.prepare(
+  const hold = await holdPoints(db, 1, 100, 'job-1')
+  await chargeHold(db, hold)
+  await db.prepare(
     `insert into ai_jobs (id, user_id, spot_id, idempotency_key, hold_id, design_id)
      values ('job-1', 1, 'cottage-path', 'key-1', ?, 1)`,
   ).run(hold)
-  db.exec('update users set day_offset = 3, last_visit = \'2026-12-19\', blooms = 40')
+  await db.exec('update users set day_offset = 3, last_visit = \'2026-12-19\', blooms = 40')
 }
 
 test('POST /api/demo/reset puts the member back to the starting point and clears every per-user table', async (t) => {
   const { base, db } = await start(t)
   await post(base, 'order', { dollars: 100 })
   await post(base, 'friend-join')
-  fillEveryTable(db)
+  await fillEveryTable(db)
 
   const { status, body } = await post(base, 'reset')
   assert.equal(status, 200)
@@ -157,27 +158,27 @@ test('POST /api/demo/reset puts the member back to the starting point and clears
     xp: 0,
   })
 
-  const user = db.prepare('select * from users where id = 1').get()
+  const user = await db.prepare('select * from users where id = 1').get()
   assert.equal(user.day_offset, 0)
   assert.equal(user.last_visit, null)
   // What is left is the starting point and nothing else: the two Cottage spots, opened by the
   // starter order (unlocking is logged), and the ledger rows that say so.
   const left = { points_ledger: 1, blooms_ledger: 4, unlocked_spots: 2, events: 2 }
   for (const [table, column] of PER_USER_TABLES) {
-    const count = db.prepare(`select count(*) as n from ${table} where ${column} = 1`).get().n
+    const count = (await db.prepare(`select count(*) as n from ${table} where ${column} = 1`).get()).n
     assert.equal(count, left[table] ?? 0, table)
   }
-  assert.deepEqual(db.prepare('select kind, amount from points_ledger').all().map((r) => ({ ...r })), [
+  assert.deepEqual((await db.prepare('select kind, amount from points_ledger').all()).map((r) => ({ ...r })), [
     { kind: 'opening', amount: 350 },
   ])
-  assert.deepEqual(db.prepare('select reason, amount from blooms_ledger order by id').all().map((r) => ({ ...r })), [
+  assert.deepEqual((await db.prepare('select reason, amount from blooms_ledger order by id').all()).map((r) => ({ ...r })), [
     { reason: 'opening', amount: 3 },
     { reason: 'starter_order', amount: 32 },
     { reason: 'unlock', amount: -15 },
     { reason: 'unlock', amount: -20 },
   ])
   assert.deepEqual(
-    db.prepare('select spot_id from unlocked_spots order by spot_id').all().map((r) => r.spot_id),
+    (await db.prepare('select spot_id from unlocked_spots order by spot_id').all()).map((r) => r.spot_id),
     ['cottage-flowers', 'cottage-path'],
   )
 })
@@ -186,8 +187,8 @@ test('reset works on a fresh database and can be repeated', async (t) => {
   const { base, db } = await start(t)
   assert.equal((await post(base, 'reset')).status, 200)
   assert.equal((await post(base, 'reset')).status, 200)
-  assert.equal(db.prepare('select count(*) as n from users').get().n, 1)
-  assert.equal(db.prepare('select count(*) as n from points_ledger').get().n, 1)
+  assert.equal((await db.prepare('select count(*) as n from users').get()).n, 1)
+  assert.equal((await db.prepare('select count(*) as n from points_ledger').get()).n, 1)
 })
 
 test('every demo route answers 404 in production and changes nothing', async (t) => {
@@ -210,10 +211,10 @@ test('every demo route answers 404 in production and changes nothing', async (t)
   for (const [path, body] of calls) {
     assert.equal((await post(base, path, body)).status, 404, path)
   }
-  const user = db.prepare('select * from users where id = 1').get()
+  const user = await db.prepare('select * from users where id = 1').get()
   assert.equal(user.point_balance, 350)
   assert.equal(user.day_offset, 0)
-  assert.equal(db.prepare('select count(*) as n from events').get().n, 0)
+  assert.equal((await db.prepare('select count(*) as n from events').get()).n, 0)
 })
 
 test('DEMO_TOOLS=1 turns the demo routes on in production, and leaves the placement editor locked', async (t) => {

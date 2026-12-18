@@ -4,8 +4,8 @@ import { readMe } from '../domain/me.js'
 export function meRouter(db) {
   const router = Router()
 
-  router.get('/me', (req, res) => {
-    res.json(readMe(db))
+  router.get('/me', async (req, res) => {
+    res.json(await readMe(db))
   })
 
   return router

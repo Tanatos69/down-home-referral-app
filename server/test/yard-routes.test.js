@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import { createApp } from '../app.js'
 import { openDb } from '../db/index.js'
 
-async function start(t, db = openDb(':memory:')) {
+async function start(t) {
+  const db = await openDb(':memory:')
   const server = createApp(db).listen(0)
   await once(server, 'listening')
   t.after(() => server.close())
@@ -72,7 +73,7 @@ test('a full round: order, unlock, reveal, pick, buy and swap, each answering wi
   assert.deepEqual(pathSpot(picked.body).owned, ['cottage-path-1'])
   assert.equal(pathSpot(picked.body).canCreate, true)
 
-  db.exec('update users set blooms = 25') // setup: exactly the price of another Cottage design
+  await db.exec('update users set blooms = 25') // setup: exactly the price of another Cottage design
   const bought = await post(base, '/yard/buy', { optionId: 'cottage-path-2' })
   assert.equal(bought.status, 200)
   assert.deepEqual(pathSpot(bought.body).owned, ['cottage-path-1', 'cottage-path-2'])
@@ -120,8 +121,8 @@ test('buying without enough blooms answers 409 with the code INSUFFICIENT_BLOOMS
   assert.equal(status, 409)
   assert.equal(body.code, 'INSUFFICIENT_BLOOMS')
   assert.equal(typeof body.error, 'string')
-  assert.equal(db.prepare('select blooms from users where id = 1').get().blooms, 10)
-  assert.equal(db.prepare('select count(*) as n from owned_designs').get().n, 1)
+  assert.equal((await db.prepare('select blooms from users where id = 1').get()).blooms, 10)
+  assert.equal((await db.prepare('select count(*) as n from owned_designs').get()).n, 1)
 })
 
 test('equipping a design that is not owned answers 409', async (t) => {
@@ -137,8 +138,8 @@ test('POST /api/yard/equip in a house the member has dropped out of answers 409'
   const up = await post(base, '/demo/order', { dollars: 25 }) // 350 -> 400: Farmhouse
   // Blooms for the Cottage and the Farmhouse's first spots, added directly so the next
   // order's credit runs the unlocks (a plain order only pays 2 blooms).
-  db.prepare("insert into blooms_ledger (user_id, amount, reason) values (1, 100, 'test')").run()
-  db.prepare('update users set blooms = blooms + 100 where id = 1').run()
+  await db.prepare("insert into blooms_ledger (user_id, amount, reason) values (1, 100, 'test')").run()
+  await db.prepare('update users set blooms = blooms + 100 where id = 1').run()
   const second = await post(base, '/demo/order', { dollars: 25 })
   await post(base, '/yard/pick', { spotId: 'farmhouse-seating', optionId: 'farmhouse-seating-1' })
   await post(base, '/demo/return', { orderId: up.body.orderId }) // 400 -> 350: Cottage

@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { SEED_USER } from '../../shared/game.config.js'
 import { demoToolsOn } from '../demo-tools.js'
-import { resetSeedUser } from '../db/index.js'
+import { resetSeedUser, transaction } from '../db/index.js'
 import { giveStarterOrder } from '../domain/starter.js'
 import { skipDay } from '../domain/clock.js'
 import { GameError } from '../domain/errors.js'
@@ -28,39 +28,42 @@ export function demoRouter(db) {
     next()
   })
 
-  router.post('/demo/order', (req, res) => {
+  router.post('/demo/order', async (req, res) => {
     const { dollars } = req.body ?? {}
-    const result = recordOrder(db, userId, dollars)
-    res.json({ ...result, me: readMe(db, userId) })
+    const result = await recordOrder(db, userId, dollars)
+    res.json({ ...result, me: await readMe(db, userId) })
   })
 
-  router.post('/demo/friend-join', (req, res) => {
-    const result = recordFriendJoin(db, userId)
-    res.json({ ...result, me: readMe(db, userId) })
+  router.post('/demo/friend-join', async (req, res) => {
+    const result = await recordFriendJoin(db, userId)
+    res.json({ ...result, me: await readMe(db, userId) })
   })
 
-  router.post('/demo/friend-order', (req, res) => {
+  router.post('/demo/friend-order', async (req, res) => {
     const { dollars, first = false } = req.body ?? {}
     if (typeof first !== 'boolean') throw new GameError('first must be true or false')
-    const result = recordOrder(db, userId, dollars, { friend: first ? 'first' : 'later' })
-    res.json({ ...result, me: readMe(db, userId) })
+    const result = await recordOrder(db, userId, dollars, { friend: first ? 'first' : 'later' })
+    res.json({ ...result, me: await readMe(db, userId) })
   })
 
-  router.post('/demo/return', (req, res) => {
+  router.post('/demo/return', async (req, res) => {
     const { orderId } = req.body ?? {}
     if (typeof orderId !== 'string') throw new GameError('orderId must be a string')
-    const result = returnOrder(db, userId, orderId)
-    res.json({ ...result, me: readMe(db, userId) })
+    const result = await returnOrder(db, userId, orderId)
+    res.json({ ...result, me: await readMe(db, userId) })
   })
 
-  router.post('/demo/skip-day', (req, res) => {
-    res.json({ ...skipDay(db, userId), me: readMe(db, userId) })
+  router.post('/demo/skip-day', async (req, res) => {
+    res.json({ ...(await skipDay(db, userId)), me: await readMe(db, userId) })
   })
 
-  router.post('/demo/reset', (req, res) => {
-    resetSeedUser(db)
-    giveStarterOrder(db, userId) // back to the start: the first order's blooms, the first spots open
-    res.json({ me: readMe(db, userId) })
+  router.post('/demo/reset', async (req, res) => {
+    // One transaction, so nobody sees the member half way between the reset and the starter order.
+    await transaction(db, async () => {
+      await resetSeedUser(db)
+      await giveStarterOrder(db, userId) // back to the start: the first order's blooms, the first spots open
+    })
+    res.json({ me: await readMe(db, userId) })
   })
 
   return router

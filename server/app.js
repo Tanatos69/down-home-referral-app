@@ -1,6 +1,6 @@
 import express from 'express'
+import { designStoreFromEnv, diskStore } from './ai/designStore.js'
 import { createJobQueue } from './ai/queue.js'
-import { DESIGNS_DIR } from './ai/postprocess.js'
 import { demoRouter } from './routes/demo.js'
 import { aiRouter } from './routes/ai.js'
 import { devRouter } from './routes/dev.js'
@@ -10,21 +10,23 @@ import { meRouter } from './routes/me.js'
 import { yardRouter } from './routes/yard.js'
 
 // `placementsFile` lets tests write somewhere other than shared/placements.json.
-// `ai` is for tests: `designsDir` (where generated designs are kept and served from), `publicDir`
-// (where the scene and design pictures are read), `generator`, `timeoutMs`, `now`, or a whole `queue`.
-// The job queue is on app.locals.aiQueue; server/index.js resumes it after a restart.
+// `ai`: `store` (a design store, ai/designStore.js: where generated designs are kept; the default is the
+// Blob store when BLOB_READ_WRITE_TOKEN is set, else the disk), `designsDir` (a disk store in that folder, for
+// tests), `publicDir` (where the scene and design pictures are read), `generator`, `timeoutMs`, `now`, or a
+// whole `queue` (Vercel passes a waitUntil queue). The job queue is on app.locals.aiQueue; server/index.js
+// resumes it after a restart.
 export function createApp(db, { placementsFile, ai = {} } = {}) {
   const app = express()
   app.use(express.json())
 
-  const designsDir = ai.designsDir ?? DESIGNS_DIR
+  const store = ai.store ?? (ai.designsDir ? diskStore(ai.designsDir) : designStoreFromEnv())
   const queue =
     ai.queue ??
     createJobQueue(db, {
       generator: ai.generator,
       timeoutMs: ai.timeoutMs,
       now: ai.now,
-      designsDir,
+      store,
       publicDir: ai.publicDir,
       placementsFile, // the placement tool saves here, and jobs read the same file
       manifestFile: ai.manifestFile,
@@ -33,13 +35,21 @@ export function createApp(db, { placementsFile, ai = {} } = {}) {
     })
   app.locals.aiQueue = queue
 
-  // Generated designs, read-only. Folders are named by the sha256 of the original, so a file at a
-  // URL never changes; a day of caching is a safe middle for a demo.
-  app.use('/files/designs', express.static(designsDir, { index: false, dotfiles: 'ignore', maxAge: '1d' }))
+  // Generated designs on the disk store, read-only. Folders are named by the sha256 of the original, so a
+  // file at a URL never changes; a day of caching is a safe middle for a demo. (With the Blob store the
+  // browser loads them from Blob directly.)
+  if (store.kind === 'disk') {
+    app.use('/files/designs', express.static(store.dir, { index: false, dotfiles: 'ignore', maxAge: '1d' }))
+  }
 
-  app.get('/api/health', (req, res) => {
-    const row = db.prepare('select sqlite_version() as version').get()
-    res.json({ server: 'ok', database: 'ok', sqlite: row.version })
+  app.get('/api/health', async (req, res) => {
+    try {
+      await db.prepare('select 1 as ok').get()
+      res.json({ server: 'ok', database: 'ok' })
+    } catch (error) {
+      console.error('[health] the database did not answer:', error.message)
+      res.status(503).json({ server: 'ok', database: 'down' })
+    }
   })
   app.use('/api', meRouter(db))
   app.use('/api', demoRouter(db))

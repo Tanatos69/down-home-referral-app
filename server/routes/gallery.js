@@ -17,13 +17,13 @@ export function galleryRouter(db) {
   const router = Router()
   const userId = SEED_USER.id
 
-  router.get('/gallery', (req, res) => {
-    res.json(listGallery(db, userId))
+  router.get('/gallery', async (req, res) => {
+    res.json(await listGallery(db, userId))
   })
 
-  router.post('/gallery/:id/hide', (req, res) => {
-    const { spotId } = hideAiDesign(db, req.params.id, { userId })
-    res.json({ ...getYard(db, userId, getSpot(spotId).house), me: readMe(db, userId) })
+  router.post('/gallery/:id/hide', async (req, res) => {
+    const { spotId } = await hideAiDesign(db, req.params.id, { userId })
+    res.json({ ...(await getYard(db, userId, getSpot(spotId).house)), me: await readMe(db, userId) })
   })
 
   return router
