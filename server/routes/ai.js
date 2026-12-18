@@ -40,7 +40,7 @@ export function aiRouter(db, { queue }) {
   })
 
   router.get('/ai/jobs/:id', (req, res) => {
-    recoverStaleJobs(db) // a job a restart left behind shows as failed (and refunded) once it is 90 s old
+    recoverStaleJobs(db) // a job a restart left behind shows as failed (and refunded) once it is older than the job timeout
     res.json({ ...readJob(db, userId, req.params.id), me: readMe(db, userId) })
   })
 

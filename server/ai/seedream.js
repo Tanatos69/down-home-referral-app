@@ -69,14 +69,14 @@ function scrub(text, key) {
 //   images: PNG Buffers (up to AI_RULES.maxReferenceImages), sent as data URIs.
 //   background: 'transparent' asks Seedream for a transparent PNG; 'opaque' leaves the field out.
 //   userId: required, hashed into safety_identifier (NO_USER without it). signal / timeoutMs: abort the
-//   request, including while the reply is read (default timeout is AI_RULES.timeoutMs; the job runner
+//   request, including while the reply is read (default timeout is AI_RULES.liveTimeoutMs; the job runner
 //   also enforces its own).
 // Returns { png: Buffer, reportedBackground }: the background the call asked for. Seedream does not
 // describe the picture, so whether it really is transparent is decided by the alpha check.
 // Throws a SeedreamError (see above).
 export async function generateImage(
   { prompt, images = [], background = 'transparent', size = AI_RULES.size },
-  { fetchImpl = globalThis.fetch, apiKey, userId, signal, timeoutMs = AI_RULES.timeoutMs, env = process.env, keyFile } = {},
+  { fetchImpl = globalThis.fetch, apiKey, userId, signal, timeoutMs = AI_RULES.liveTimeoutMs, env = process.env, keyFile } = {},
 ) {
   if (images.length > AI_RULES.maxReferenceImages) {
     throw new SeedreamError('TOO_MANY_IMAGES', `At most ${AI_RULES.maxReferenceImages} reference images can be sent`)
@@ -115,7 +115,7 @@ export async function generateImage(
     })
   } catch (e) {
     if (wasAborted(e)) throw timedOut()
-    throw new SeedreamError('NETWORK', scrub(`Could not reach Seedream: ${clip(e?.message)}`, key))
+    throw new SeedreamError('NETWORK', scrub(`Could not reach Seedream: ${clip([e?.message, e?.cause?.code].filter(Boolean).join(': '))}`, key))
   }
 
   let reply

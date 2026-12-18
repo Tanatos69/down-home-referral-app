@@ -7,6 +7,8 @@
 // `pricePoints`: what one paid job costs (held while it runs, charged on success, refunded on failure).
 // `paidJobsPerUserPerDay`, `globalDailyCap`: paid jobs per member and across all members, per game day.
 // `timeoutMs`: how long a job may run before it fails and the points are released.
+// `liveTimeoutMs`: the same for the real Seedream. Uploading the reference pictures alone can take
+// 30 s on a slow connection, and a picture without transparency means a second request.
 // `freeRetriesPerPaidJob`: re-runs of the same chips after a paid job, not counted toward the caps.
 // `autoRetries`: how many times the whole generation is run again, without the member doing
 // anything, when the answer is blank or has no transparent background.
@@ -21,6 +23,7 @@ export const AI_RULES = {
   paidJobsPerUserPerDay: 3,
   globalDailyCap: 200,
   timeoutMs: 90000,
+  liveTimeoutMs: 240000,
   freeRetriesPerPaidJob: 1,
   autoRetries: 1,
   queue: { concurrency: 2, perMinute: 50 },

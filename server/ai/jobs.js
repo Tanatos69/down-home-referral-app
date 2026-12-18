@@ -38,6 +38,9 @@ const clockOf = (now) => (typeof now === 'function' ? now : now instanceof Date 
 
 const notAllowed = (message) => new GameError(message, 403, 'NOT_ALLOWED')
 
+// How long a job may take. The runner and the stale-job check must agree, or a poll fails a job that is still working.
+const jobTimeoutMs = () => (aiMode() === 'live' ? AI_RULES.liveTimeoutMs : AI_RULES.timeoutMs)
+
 // ---------- creating a job ----------
 
 // Throws NOT_ALLOWED unless the member may make AI designs for the spot: not the Estate Court, unlocked,
@@ -236,17 +239,24 @@ function failJob(db, jobId, error, now) {
       sqlTime(now),
       jobId,
     )
-    logEvent(db, job.user_id, 'ai_job_fail', { jobId, spotId: job.spot_id, error: code, retry: job.retry_of !== null })
+    logEvent(db, job.user_id, 'ai_job_fail', {
+      jobId,
+      spotId: job.spot_id,
+      error: code,
+      retry: job.retry_of !== null,
+      stage: job.status,
+      detail: String(error?.message ?? '').slice(0, 400),
+    })
     if (refund) logEvent(db, job.user_id, 'ai_job_refund', { jobId, amount: hold.amount })
     return true
   })
 }
 
-// Fails every job that is not over and has not moved for `maxAgeMs` (the job timeout, 90 s), releasing
+// Fails every job that is not over and has not moved for `maxAgeMs` (the job timeout), releasing
 // their holds. A job being worked on moves at every step and times itself out, so one that is this old
 // belongs to a process that is gone. Runs when the server starts, and before a job is created or read.
 // Returns the ids it failed.
-export function recoverStaleJobs(db, now = new Date(), { maxAgeMs = AI_RULES.timeoutMs } = {}) {
+export function recoverStaleJobs(db, now = new Date(), { maxAgeMs = jobTimeoutMs() } = {}) {
   const at = clockOf(now)()
   const cutoff = sqlTime(new Date(at.getTime() - maxAgeMs))
   const stale = db
@@ -371,7 +381,7 @@ function commitSuccess(db, job, made, now) {
 export async function runJob(
   db,
   jobId,
-  { generator = defaultGenerator, timeoutMs = AI_RULES.timeoutMs, now, designsDir = DESIGNS_DIR, publicDir, placementsFile, manifestFile } = {},
+  { generator = defaultGenerator, timeoutMs = jobTimeoutMs(), now, designsDir = DESIGNS_DIR, publicDir, placementsFile, manifestFile } = {},
 ) {
   const clock = clockOf(now)
   const job = db.prepare('select * from ai_jobs where id = ?').get(jobId)

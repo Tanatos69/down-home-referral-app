@@ -731,7 +731,14 @@ test('mock fail: the balance is unchanged and the job says refunded', async (t) 
   assert.equal(w.db.prepare('select hold_state from points_ledger where id = ?').get(job.hold_id).hold_state, 'released')
   assert.deepEqual(eventNames(w.db), ['ai_job_start', 'ai_job_fail', 'ai_job_refund'])
   assert.deepEqual(events(w.db).at(-1).data, { jobId, amount: PRICE })
-  assert.deepEqual(events(w.db).at(-2).data, { jobId, spotId: 'cottage-path', error: 'HTTP_500', retry: false })
+  assert.deepEqual(events(w.db).at(-2).data, {
+    jobId,
+    spotId: 'cottage-path',
+    error: 'HTTP_500',
+    retry: false,
+    stage: 'painting',
+    detail: 'Mock generation failed',
+  })
   assert.deepEqual(readJob(w.db, 1, jobId), {
     jobId,
     status: 'failed',

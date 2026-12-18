@@ -17,7 +17,7 @@ const port = process.env.PORT ?? 3001
 // PLACEMENTS_FILE moves where the dev placement tool saves (default shared/placements.json).
 const app = createApp(db, { placementsFile: process.env.PLACEMENTS_FILE })
 
-// A restart forgets the in-memory job queue. Jobs older than the timeout (90 s) are failed and their
+// A restart forgets the in-memory job queue. Jobs older than the job timeout are failed and their
 // held points released; younger ones go back in the queue and run again.
 const failed = recoverStaleJobs(db)
 const resumed = app.locals.aiQueue.resume()
