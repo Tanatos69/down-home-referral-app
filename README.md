@@ -55,6 +55,14 @@ The same code runs online: `vercel.json` sends `/api/*` to one Vercel Function (
 
 The free Supabase plan pauses a project after a week without use; `/api/health` then answers 503 with `database: down` until the project is restored in the Supabase dashboard.
 
+How it is set up (Vercel project `down-home-referral`, Supabase project `down-home-referral`, Blob store `down-home-designs`):
+
+- **Two environments.** Production uses `AI_MODE=live` and holds the Seedream key (`ARK_API_KEY`, sensitive). Preview uses `AI_MODE=mock` and has no key, so preview checks cost nothing. Both use the same Supabase database and Blob store, so press Reset after testing.
+- **Database address.** `DATABASE_URL` is the Supabase *transaction pooler* string (port 6543) with the app's own login role, `referral_app.<project ref>`, not the `postgres` user. Copy the host from the Supabase Connect screen: it differs per project (`aws-0`, `aws-1`, `aws-2`), and a wrong one answers "tenant/user not found". Change it with `vercel env add DATABASE_URL -e production,preview --sensitive --force` (the value on stdin), then redeploy, because a variable only reaches new deployments.
+- **Deploy.** `vercel deploy` makes a preview, `vercel deploy --prod` makes production. The project is also connected to the GitHub repo, so a push builds a preview and a push to `main` builds production. A project's very first deploy is always production.
+- **Checks on a deploy** (add the deployment's address; `vercel curl` gets past Vercel's login): `/api/health` is `{"server":"ok","database":"ok"}`, `/api/me` shows the starter state (350 points), `/api/yard/cottage` lists the scenes, and `/exterior/...` pictures load.
+- **Cap.** `AI_GLOBAL_DAILY_CAP=20` live designs a day across everyone who has the link. Everyone shares one member ("Frank").
+
 ## Phone demo through a tunnel
 
 To be written in Task 7.2.
