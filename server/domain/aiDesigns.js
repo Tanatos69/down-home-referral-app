@@ -2,8 +2,8 @@
 // runner (ai/jobs.js) adds a design when a job succeeds; the yard (domain/yard.js) lists them.
 //
 // A design is referred to by `ai:<ulid>` wherever a design ref is used (owned_designs,
-// equipped, the equip route). Its files live in server/storage/designs/<sha256>/ and are
-// served read-only at /files/designs/<sha256>/<file> (server/app.js).
+// equipped, the equip route). Its files live in the design store (ai/designStore.js) under
+// <sha256>/<file> and are served read-only at <designs base>/<sha256>/<file>.
 import { randomBytes } from 'node:crypto'
 import { transaction } from '../db/index.js'
 import { equipDesign, ownDesign } from './designs.js'
@@ -11,7 +11,10 @@ import { GameError } from './errors.js'
 import { logEvent } from './events.js'
 
 export const AI_REF_PREFIX = 'ai:'
-export const DESIGNS_URL = '/files/designs'
+// Where the pictures are served from: this server's /files/designs, or (production) the Blob store's public
+// address in DESIGNS_BASE_URL. Read on every call, because server/index.js loads .env after the imports.
+export const DEFAULT_DESIGNS_URL = '/files/designs'
+const designsBase = () => process.env.DESIGNS_BASE_URL?.replace(/\/+$/, '') || DEFAULT_DESIGNS_URL
 
 export const isAiRef = (ref) => typeof ref === 'string' && ref.startsWith(AI_REF_PREFIX)
 export const ulidOf = (ref) => ref.slice(AI_REF_PREFIX.length)
@@ -43,7 +46,7 @@ export function publicIdFor(spot, serial) {
   return `DH-${house}-${name}-${String(serial).padStart(6, '0')}`
 }
 
-export const designUrl = (sha256, file) => `${DESIGNS_URL}/${sha256}/${file}`
+export const designUrl = (sha256, file) => `${designsBase()}/${sha256}/${file}`
 
 // What the client needs to show a design: its ref, its public id and the URLs of its pictures.
 // `layer` is a full scene-sized picture (1536 x 1024), drawn over the scene at its origin.
@@ -61,7 +64,7 @@ export function designView(row) {
 }
 
 // Every AI design the member has made, hidden ones included, oldest first.
-export function aiDesignRows(db, userId) {
+export async function aiDesignRows(db, userId) {
   return db.prepare('select * from ai_designs where owner_id = ? order by id').all(userId)
 }
 
@@ -69,28 +72,29 @@ export function aiDesignRows(db, userId) {
 // previews it and keeps it). `spot` is the spot object from game.config.js, `files` what
 // finalize returned, `params` anything worth keeping about how it was made. The serial in the
 // public id is the row's id. Returns { id, ulid, ref, publicId }.
-export function addAiDesign(db, { userId, spot, sha256, files, params, now = new Date() }) {
-  return transaction(db, () => {
-    const id = db.prepare('select coalesce(max(id), 0) + 1 as next from ai_designs').get().next
+export async function addAiDesign(db, { userId, spot, sha256, files, params, now = new Date() }) {
+  return transaction(db, async () => {
+    // The next number from the table's own sequence: two jobs finishing together never get the same one.
+    const { id } = await db.prepare("select nextval(pg_get_serial_sequence('ai_designs', 'id')) as id").get()
     const key = ulid(now.getTime())
     const publicId = publicIdFor(spot, id)
-    db.prepare(
+    await db.prepare(
       `insert into ai_designs (id, ulid, public_id, owner_id, spot_id, sha256, files, params, created_at)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, key, publicId, userId, spot.id, sha256, JSON.stringify(files), JSON.stringify(params), sqlTime(now))
     const ref = `${AI_REF_PREFIX}${key}`
-    ownDesign(db, userId, spot.id, ref, 'ai')
+    await ownDesign(db, userId, spot.id, ref, 'ai')
     return { id, ulid: key, ref, publicId }
   })
 }
 
-// 'YYYY-MM-DD HH:MM:SS' in UTC, the form sqlite's datetime('now') writes.
+// 'YYYY-MM-DD HH:MM:SS' in UTC, the form the schema's created_at defaults write.
 export const sqlTime = (date) => date.toISOString().slice(0, 19).replace('T', ' ')
 
 // True when `ref` is a hidden AI design of the member.
-export function isHiddenAiRef(db, userId, ref) {
+export async function isHiddenAiRef(db, userId, ref) {
   if (!isAiRef(ref)) return false
-  const row = db.prepare('select hidden from ai_designs where ulid = ? and owner_id = ?').get(ulidOf(ref), userId)
+  const row = await db.prepare('select hidden from ai_designs where ulid = ? and owner_id = ?').get(ulidOf(ref), userId)
   return row?.hidden === 1
 }
 
@@ -99,33 +103,33 @@ export function isHiddenAiRef(db, userId, ref) {
 // place (or the spot shows nothing). Pass { userId } to check the design belongs to that member
 // (a member hiding their own); leave it out for a moderator. Hiding twice changes nothing.
 // A design that does not exist, or is someone else's, is a 404. Returns { spotId }.
-export function hideAiDesign(db, designRef, { userId } = {}) {
+export async function hideAiDesign(db, designRef, { userId } = {}) {
   const notFound = () => new GameError('Design not found', 404)
   if (!isAiRef(designRef)) throw notFound()
 
-  return transaction(db, () => {
-    const row = db.prepare('select id, owner_id, spot_id, hidden from ai_designs where ulid = ?').get(ulidOf(designRef))
+  return transaction(db, async () => {
+    const row = await db.prepare('select id, owner_id, spot_id, hidden from ai_designs where ulid = ?').get(ulidOf(designRef))
     if (!row || (userId !== undefined && row.owner_id !== userId)) throw notFound()
     if (row.hidden === 1) return { spotId: row.spot_id }
 
-    db.prepare('update ai_designs set hidden = 1 where id = ?').run(row.id)
+    await db.prepare('update ai_designs set hidden = 1 where id = ?').run(row.id)
     let fellBackTo = null
-    const shown = db.prepare('select design_ref from equipped where user_id = ? and spot_id = ?').get(row.owner_id, row.spot_id)
+    const shown = await db.prepare('select design_ref from equipped where user_id = ? and spot_id = ?').get(row.owner_id, row.spot_id)
     if (shown?.design_ref === designRef) {
-      const standard = db
+      const standard = await db
         .prepare(
           `select design_ref from owned_designs where user_id = ? and spot_id = ? and source = 'design'
-           order by acquired_at desc, rowid desc limit 1`,
+           order by acquired_at desc, seq desc limit 1`,
         )
         .get(row.owner_id, row.spot_id)
       if (standard) {
-        equipDesign(db, row.owner_id, row.spot_id, standard.design_ref)
+        await equipDesign(db, row.owner_id, row.spot_id, standard.design_ref)
         fellBackTo = standard.design_ref
       } else {
-        db.prepare('delete from equipped where user_id = ? and spot_id = ?').run(row.owner_id, row.spot_id)
+        await db.prepare('delete from equipped where user_id = ? and spot_id = ?').run(row.owner_id, row.spot_id)
       }
     }
-    logEvent(db, row.owner_id, 'ai_hide', { spotId: row.spot_id, designRef, fellBackTo })
+    await logEvent(db, row.owner_id, 'ai_hide', { spotId: row.spot_id, designRef, fellBackTo })
     return { spotId: row.spot_id }
   })
 }

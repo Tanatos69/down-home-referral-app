@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { MANIFEST_FILE } from '../ai/references.js'
 import { aiDesignRows, designView } from './aiDesigns.js'
 
-// sqlite's 'YYYY-MM-DD HH:MM:SS' (UTC) as an ISO time the browser parses the same way everywhere.
+// The database's 'YYYY-MM-DD HH:MM:SS' (UTC) as an ISO time the browser parses the same way everywhere.
 const isoTime = (text) => new Date(`${text.replace(' ', 'T')}Z`).toISOString()
 
 // [{ id, publicId, spotId, thumb, createdAt, hidden, kind }]
@@ -12,8 +12,8 @@ const isoTime = (text) => new Date(`${text.replace(' ', 'T')}Z`).toISOString()
 //   publicId  DH-<HOUSE>-<SPOT>-<serial6> for an AI design, null for a standard one
 //   thumb     a URL: the stored thumbnail, or the option's thumbnail from the manifest
 //   kind      'ai' or 'standard'
-export function listGallery(db, userId, { manifestFile = MANIFEST_FILE } = {}) {
-  const ai = aiDesignRows(db, userId)
+export async function listGallery(db, userId, { manifestFile = MANIFEST_FILE } = {}) {
+  const ai = (await aiDesignRows(db, userId))
     .reverse()
     .map((row) => ({
       id: designView(row).ref,
@@ -26,10 +26,11 @@ export function listGallery(db, userId, { manifestFile = MANIFEST_FILE } = {}) {
     }))
 
   const thumbs = new Map(JSON.parse(readFileSync(manifestFile, 'utf8')).options.map((option) => [option.id, option.files.thumb]))
-  const standard = db
-    .prepare("select design_ref, spot_id, acquired_at from owned_designs where user_id = ? and source = 'design' order by rowid desc")
-    .all(userId)
-    .map((row) => ({
+  const standard = (
+    await db
+      .prepare("select design_ref, spot_id, acquired_at from owned_designs where user_id = ? and source = 'design' order by seq desc")
+      .all(userId)
+  ).map((row) => ({
       id: row.design_ref,
       publicId: null,
       spotId: row.spot_id,
